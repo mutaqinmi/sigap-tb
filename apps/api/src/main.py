@@ -1,18 +1,76 @@
-from fastapi import FastAPI, HTTPException
+import os, uuid, jwt
+
+from dotenv import load_dotenv
+from fastapi import FastAPI, Request, Depends, HTTPException
+from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
+from pwdlib import PasswordHash
 from pydantic import BaseModel
 
+load_dotenv()
+
+SECRET_KEY = os.getenv("SECRET_KEY")
+ALGORITHM = os.getenv("ALGORITHM")
+EXPIRES_MINUTES = int(os.getenv("EXPIRES_MINUTES"))
+
 app = FastAPI()
+hasher = PasswordHash.recommend()
+oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
-class Chat(BaseModel):
-    message: str
+#dummy users for analyst
+users = {"analyst" : hasher.hash("chelymeyy")}
+revoked_tokens: set[str] = set()
+notes: list[dict] = []
 
-chat_history = []
+class NoteIn(BaseModel):
+    title: str
+    content: str
 
-@app.get("/chat")
-def chat():
-    return chat_history
 
-@app.post("/chat")
-def add_chat(chat: Chat):
-    chat_history.append(chat.message)
-    return {"message":"chat added successfully"}
+# function
+def unauthorized(detail: str):
+    return HTTPException(401, detail, headers={"WWW-Authenticate": "Bearer"})
+
+def get_payload(token: str = Depends(oauth2_scheme)) -> dict:
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except jwt.InvalidTokenError:
+        raise unauthorized("Token tidak valid atau kedaluwarsa")
+    if payload["jti"] in revoked_tokens:
+        raise unauthorized("Token sudah logout")
+    return payload
+
+
+def current_user(payload: dict = Depends(get_payload)) -> str:
+    return payload["sub"]
+
+
+@app.post("/login")
+def login(form: OAuth2PasswordRequestForm = Depends()):
+    hashed = users.get(form.username)
+    if not hashed or not hasher.verify(form.password, hashed):
+        raise unauthorized("Username atau password salah")
+    payload = {
+        "sub": form.username,
+        "jti": str(uuid.uuid4()),  # ID unik tiap token
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=EXPIRE_MINUTES),
+    }
+    token = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+    return {"access_token": token, "token_type": "bearer"}
+
+
+@app.post("/logout")
+def logout(payload: dict = Depends(get_payload)):
+    revoked_tokens.add(payload["jti"])
+    return {"message": "Logout berhasil"}
+
+
+@app.get("/notes")
+def list_notes(user: str = Depends(current_user)):
+    return [n for n in notes if n["owner"] == user]
+
+
+@app.post("/notes", status_code=201)
+def create_note(note: NoteIn, user: str = Depends(current_user)):
+    data = {"id": len(notes) + 1, "owner": user, **note.model_dump()}
+    notes.append(data)
+    return data
