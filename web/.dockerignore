@@ -1,0 +1,25 @@
+# secret
+.env
+.env.*
+!.env.example
+
+# dependency and local build
+node_modules
+.next
+.svelte-kit
+dist
+build
+.turbo
+
+# repo and editor
+.git
+.gitignore
+.vscode
+.idea
+
+# unnecessary files
+Dockerfile
+.dockerignore
+compose*.yaml
+README.md
+*.log

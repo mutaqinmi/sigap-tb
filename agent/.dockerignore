@@ -1,0 +1,25 @@
+# secret
+.env
+.env.*
+!.env.example
+
+# environment and Python cache
+.venv
+__pycache__
+*.pyc
+.pytest_cache
+.mypy_cache
+.ruff_cache
+
+# repo and editor
+.git
+.gitignore
+.vscode
+.idea
+
+# unnecessary files
+Dockerfile
+.dockerignore
+compose*.yaml
+README.md
+tests
