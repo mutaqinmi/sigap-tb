@@ -1,0 +1,44 @@
+# SIGAP-TB Agent
+
+Agen terminal berbasis LangGraph dengan persetujuan human-in-the-loop.
+
+## Persyaratan
+
+- Python 3.14
+- [uv](https://docs.astral.sh/uv/)
+- Google API key untuk Gemini
+
+## Menjalankan
+
+1. Masuk ke folder agen:
+
+   ```bash
+   cd agent
+   ```
+
+2. Instal `uv` bila belum tersedia:
+
+   ```bash
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
+
+3. Isi `.env` dari `.env.example`:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   Lalu isi:
+
+   ```env
+   GOOGLE_API_KEY=API_KEY_ANDA
+   ```
+
+4. Sinkronkan dependensi dan jalankan:
+
+   ```bash
+   uv sync
+   uv run python src/agent.py
+   ```
+
+Ketika agen menawarkan perintah terminal, ketik `y` untuk menyetujui atau `n` untuk menolak. Ketik `exit` atau `quit` untuk berhenti.

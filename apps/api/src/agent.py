@@ -25,3 +25,7 @@ def main():
             result = graph.invoke(Command(resume=decision), config)
 
         print("\nAgent:", result["messages"][-1].text)
+
+
+if __name__ == "__main__":
+    main()
