@@ -84,7 +84,7 @@ def create_note(note: NoteIn, user: str = Depends(current_user)):
 @app.get("/specimens/{specimen_id}/qrcode", response_class=StreamingResponse)
 def specimen_qrcode(specimen_id: str = Path(min_length=1, max_length=64),user: str = Depends(current_user)):
     qr = qrcode.QRCode(box_size=10, border=4)
-    qr.add_data(f"SIGAP-TB:SPUTUM:{specimen_id}")
+    qr.add_data(f"https://%s/specimens/{specimen_id}"%(BASE_URL))
     qr.make(fit=True)
 
     image = qr.make_image(fill_color="black", back_color="white")
