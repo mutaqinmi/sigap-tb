@@ -42,3 +42,22 @@ Agen terminal berbasis LangGraph dengan persetujuan human-in-the-loop.
    ```
 
 Ketika agen menawarkan perintah terminal, ketik `y` untuk menyetujui atau `n` untuk menolak. Ketik `exit` atau `quit` untuk berhenti.
+
+## API FastAPI
+
+Jalankan API dari folder `apps/api`:
+
+```bash
+uv sync
+uv run fastapi run src/main.py --host 0.0.0.0 --port 8000
+```
+
+Ambil access token melalui `POST /login`, lalu kirim token tersebut sebagai
+`Authorization: Bearer <access_token>` saat memanggil:
+
+```http
+GET /specimens/{specimen_id}/qrcode
+```
+
+Endpoint ini memerlukan autentikasi dan mengembalikan QR code PNG yang berisi
+`SIGAP-TB:SPUTUM:{specimen_id}`. QR hanya memuat ID spesimen, bukan data pasien.

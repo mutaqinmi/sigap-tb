@@ -1,22 +1,25 @@
 import os, uuid, jwt
+from io import BytesIO
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, Request, Depends, HTTPException
+import qrcode
+from fastapi import FastAPI, Request, Depends, HTTPException, Path
+from fastapi.responses import StreamingResponse
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from pwdlib import PasswordHash
 from pydantic import BaseModel
-
+from datetime import datetime, timedelta, timezone
 load_dotenv()
 
 SECRET_KEY = os.getenv("SECRET_KEY")
-ALGORITHM = os.getenv("ALGORITHM")
-EXPIRES_MINUTES = int(os.getenv("EXPIRES_MINUTES"))
+ALGORITHM = os.getenv("ALGORITHM", "HS256")
+EXPIRE_MINUTES = int(os.getenv("EXPIRE_MINUTES", 1200))
 
 app = FastAPI()
-hasher = PasswordHash.recommend()
+hasher = PasswordHash.recommended()
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
-#dummy users for analyst
+#dummy users for analyst without databases
 users = {"analyst" : hasher.hash("chelymeyy")}
 revoked_tokens: set[str] = set()
 notes: list[dict] = []
@@ -34,6 +37,8 @@ def get_payload(token: str = Depends(oauth2_scheme)) -> dict:
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except jwt.InvalidTokenError:
+        raise unauthorized("Token tidak valid atau kedaluwarsa")
+    if not payload.get("jti") or not payload.get("sub"):
         raise unauthorized("Token tidak valid atau kedaluwarsa")
     if payload["jti"] in revoked_tokens:
         raise unauthorized("Token sudah logout")
@@ -74,3 +79,17 @@ def create_note(note: NoteIn, user: str = Depends(current_user)):
     data = {"id": len(notes) + 1, "owner": user, **note.model_dump()}
     notes.append(data)
     return data
+
+
+@app.get("/specimens/{specimen_id}/qrcode", response_class=StreamingResponse)
+def specimen_qrcode(specimen_id: str = Path(min_length=1, max_length=64),user: str = Depends(current_user)):
+    qr = qrcode.QRCode(box_size=10, border=4)
+    qr.add_data(f"SIGAP-TB:SPUTUM:{specimen_id}")
+    qr.make(fit=True)
+
+    image = qr.make_image(fill_color="black", back_color="white")
+    output = BytesIO()
+    image.save(output, format="PNG")
+    output.seek(0)
+
+    return StreamingResponse(output,media_type="image/png",headers={"Cache-Control": "no-store"},)
