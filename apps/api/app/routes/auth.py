@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends
 from fastapi.security import OAuth2PasswordRequestForm
 
-from apps.api.app.core.services.auth import (
+from core.services.auth import (
     create_access_token,
     get_payload,
     hasher,

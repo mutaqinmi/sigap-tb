@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 
-from app.routes.auth import router as auth_router
-from app.routes.specimens import router as specimens_router
+from routes.auth import router as auth_router
+from routes.specimens import router as specimens_router
 
 app = FastAPI()
 
