@@ -49,7 +49,7 @@ Jalankan API dari folder `apps/api`:
 
 ```bash
 uv sync
-uv run fastapi run src/main.py --host 0.0.0.0 --port 8000
+uv run fastapi run app/main.py --host 0.0.0.0 --port 8000
 ```
 
 Ambil access token melalui `POST /login`, lalu kirim token tersebut sebagai
