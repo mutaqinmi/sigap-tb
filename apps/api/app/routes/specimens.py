@@ -4,7 +4,7 @@ import qrcode
 from fastapi import APIRouter, Depends, Path
 from fastapi.responses import StreamingResponse
 
-from app.core.auth import current_user
+from apps.api.app.core.services.auth import current_user
 
 router = APIRouter()
 

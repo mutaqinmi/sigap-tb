@@ -1,5 +1,5 @@
 from typing import Literal
-from core.llm import llm, tools, SENSITIVE
+from apps.api.app.core.agent.llm import llm, tools, SENSITIVE
 from langchain_core.messages import SystemMessage, ToolMessage
 from langgraph.graph import StateGraph, MessagesState, START, END
 from langgraph.prebuilt import ToolNode

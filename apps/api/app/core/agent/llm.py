@@ -1,5 +1,5 @@
 from langchain_google_genai import ChatGoogleGenerativeAI
-from core.tool import command_line_tool
+from apps.api.app.core.agent.tool import command_line_tool
 from dotenv import load_dotenv
 load_dotenv()
 

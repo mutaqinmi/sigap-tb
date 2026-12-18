@@ -1,4 +1,4 @@
-from core.graph import graph
+from apps.api.app.core.agent.graph import graph
 from langgraph.types import Command
 
 def main():
