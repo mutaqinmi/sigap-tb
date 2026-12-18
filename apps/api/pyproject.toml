@@ -1,7 +1,7 @@
 [project]
-name = "agent"
+name = "sigap-tb-api"
 version = "0.1.0"
-description = "Add your description here"
+description = "API"
 readme = "README.md"
 authors = [
     { name = "mutaqinmi", email = "mutaqinmi2586@gmail.com" }
