@@ -4,35 +4,43 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 from dotenv import load_dotenv
-from fastapi import Depends, HTTPException
-from fastapi.security import OAuth2PasswordBearer
+from fastapi import Cookie, Depends, HTTPException
 from pwdlib import PasswordHash
+from sqlalchemy.orm import Session
+
+from core.databases.engine import get_db
+from core.databases.models.audit import RevokedToken
 
 load_dotenv()
 
 SECRET_KEY = os.getenv("JWT_SECRET_KEY")
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
 EXPIRE_MINUTES = int(os.getenv("EXPIRE_MINUTES", 1200))
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
 
 hasher = PasswordHash.recommended()
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
-
-# Dummy user for analyst access without a database.
-users = {"analyst": hasher.hash("chelymeyy")}
-revoked_tokens: set[str] = set()
 
 def unauthorized(detail: str) -> HTTPException:
-    return HTTPException(401, detail, headers={"WWW-Authenticate": "Bearer"})
+    return HTTPException(401, detail)
 
-def get_payload(token: str = Depends(oauth2_scheme)) -> dict:
+def get_payload(
+    token: str | None = Cookie(default=None, alias="access_token"),
+    db: Session = Depends(get_db),
+) -> dict:
+    if not token:
+        raise unauthorized("Not authenticated")
+
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except jwt.InvalidTokenError:
         raise unauthorized("Invalid or expired token")
+
     if not payload.get("jti") or not payload.get("sub"):
         raise unauthorized("Invalid token payload")
-    if payload["jti"] in revoked_tokens:
+
+    if db.get(RevokedToken, payload["jti"]) is not None:
         raise unauthorized("Token has been revoked")
+
     return payload
 
 def current_user(payload: dict = Depends(get_payload)) -> str:
