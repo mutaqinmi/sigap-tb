@@ -10,7 +10,10 @@ from core.services.auth import (
     users,
 )
 
-router = APIRouter()
+router = APIRouter(
+    prefix="/auth",
+    tags=["auth"],
+)
 
 @router.post("/login")
 def login(form: OAuth2PasswordRequestForm = Depends()):
@@ -19,7 +22,6 @@ def login(form: OAuth2PasswordRequestForm = Depends()):
         raise unauthorized("Username atau password salah")
     token = create_access_token(form.username)
     return {"access_token": token, "token_type": "bearer"}
-
 
 @router.post("/logout")
 def logout(payload: dict = Depends(get_payload)):

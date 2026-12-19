@@ -6,10 +6,13 @@ from fastapi.responses import StreamingResponse
 
 from core.services.auth import current_user
 
-router = APIRouter()
+router = APIRouter(
+    prefix="/specimens",
+    tags=["specimens"]
+)
 
 @router.get(
-    "/specimens/{specimen_id}/qrcode",
+    "/{specimen_id}/qrcode",
     response_class=StreamingResponse,
     dependencies=[Depends(current_user)],
 )

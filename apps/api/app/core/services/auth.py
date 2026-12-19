@@ -10,7 +10,7 @@ from pwdlib import PasswordHash
 
 load_dotenv()
 
-SECRET_KEY = os.getenv("SECRET_KEY")
+SECRET_KEY = os.getenv("JWT_SECRET_KEY")
 ALGORITHM = os.getenv("ALGORITHM", "HS256")
 EXPIRE_MINUTES = int(os.getenv("EXPIRE_MINUTES", 1200))
 
@@ -21,26 +21,22 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 users = {"analyst": hasher.hash("chelymeyy")}
 revoked_tokens: set[str] = set()
 
-
 def unauthorized(detail: str) -> HTTPException:
     return HTTPException(401, detail, headers={"WWW-Authenticate": "Bearer"})
-
 
 def get_payload(token: str = Depends(oauth2_scheme)) -> dict:
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
     except jwt.InvalidTokenError:
-        raise unauthorized("Token tidak valid atau kedaluwarsa")
+        raise unauthorized("Invalid or expired token")
     if not payload.get("jti") or not payload.get("sub"):
-        raise unauthorized("Token tidak valid atau kedaluwarsa")
+        raise unauthorized("Invalid token payload")
     if payload["jti"] in revoked_tokens:
-        raise unauthorized("Token sudah logout")
+        raise unauthorized("Token has been revoked")
     return payload
-
 
 def current_user(payload: dict = Depends(get_payload)) -> str:
     return payload["sub"]
-
 
 def create_access_token(username: str) -> str:
     payload = {
