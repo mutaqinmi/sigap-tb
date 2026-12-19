@@ -1,0 +1,92 @@
+from enum import Enum
+
+from sqlalchemy import Enum as SqlEnum
+
+
+class ClusterType(str, Enum):
+    primary_care_center = "puskesmas"
+    hospital = "rumah_sakit"
+    laboratory = "laboratorium"
+    health_department = "dinkes"
+
+
+class UserRole(str, Enum):
+    admin = "admin"
+    doctor = "dokter"
+    lab_technician = "laboran"
+    patient = "pasien"
+
+
+class Gender(str, Enum):
+    L = "L"
+    P = "P"
+
+
+class SpecimenStatus(str, Enum):
+    collected = "dikumpulkan"
+    in_transit = "dalam_perjalanan"
+    received = "diterima"
+    eligible = "layak"
+    ineligible = "tidak_layak"
+    tested = "diuji"
+    completed = "selesai"
+
+
+class TestMethod(str, Enum):
+    tcm = "tcm"
+    bta = "bta"
+    kultur = "kultur"
+    other = "lainnya"
+
+
+class TestResultStatus(str, Enum):
+    positive = "positif"
+    negative = "negatif"
+    rif_resistant = "rif_resisten"
+    trace = "trace"
+    invalid = "invalid"
+
+
+class ReportStatus(str, Enum):
+    draft = "draft"
+    edited = "diedit"
+    final = "final"
+
+
+class IntakeConfirmationStatus(str, Enum):
+    taken = "diminum"
+    missed = "terlewat"
+    postponed = "ditunda"
+
+
+class ChangeRequestStatus(str, Enum):
+    pending = "menunggu"
+    approved = "disetujui"
+    rejected = "ditolak"
+
+
+class ReferralStatus(str, Enum):
+    submitted = "diajukan"
+    processing = "diproses"
+    received = "diterima"
+    completed = "selesai"
+    rejected = "ditolak"
+
+
+class AiTarget(str, Enum):
+    patient = "pasien"
+    doctor = "dokter"
+
+
+class AIType(str, Enum):
+    complaint_suggestion = "saran_keluhan"
+    doctor_summary = "ringkasan_dokter"
+    report_draft = "draft_laporan"
+
+
+def _enum(enum_class: type[Enum], name: str) -> SqlEnum:
+    return SqlEnum(
+        enum_class,
+        name=name,
+        values_callable=lambda members: [member.value for member in members],
+    )

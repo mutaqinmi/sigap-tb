@@ -61,3 +61,41 @@ GET /specimens/{specimen_id}/qrcode
 
 Endpoint ini memerlukan autentikasi dan mengembalikan QR code PNG yang berisi
 `SIGAP-TB:SPUTUM:{specimen_id}`. QR hanya memuat ID spesimen, bukan data pasien.
+
+## Database migrations
+
+The API uses Alembic for database schema migrations. PostgreSQL stays on the
+internal Docker Compose network; run migration commands through a one-off API
+container from the repository root.
+
+The synchronous SQLAlchemy engine and `get_db` session dependency are available
+from `app.core.databases.engine`. Inject `get_db` into routes with FastAPI's
+`Depends`; use Alembic for schema changes rather than creating tables at API
+startup.
+
+Create a revision after changing the SQLAlchemy models:
+
+```bash
+docker compose run --build --rm \
+  -v "$PWD/apps/api/alembic/versions:/app/alembic/versions" \
+  api alembic revision --autogenerate -m "describe the schema change"
+```
+
+Review the generated file in `apps/api/alembic/versions/` before applying it.
+Autogeneration does not detect database triggers or seed data, so add trigger
+operations to the migration manually when needed and keep seed data separate.
+
+Apply pending revisions:
+
+```bash
+docker compose run --build --rm api alembic upgrade head
+```
+
+The root `.env` must provide `POSTGRES_USER`, `POSTGRES_PASSWORD`, and
+`POSTGRES_DB`. Compose starts the database dependency and passes its internal
+connection URL to the API container.
+
+If the database already has tables (for example, from importing `db.sql`),
+inspect the generated revision carefully before applying it. An initial
+migration intended for an empty database may not be appropriate for an
+already-initialized database.
