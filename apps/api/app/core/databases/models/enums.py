@@ -39,6 +39,16 @@ class TestMethod(str, Enum):
     other = "lainnya"
 
 
+class SpecimenTestMethod(str, Enum):
+    tcm = "tcm"
+    mikroskopis = "mikroskopis"
+
+
+class SpecimenStorageMethod(str, Enum):
+    room_temperature = "suhu_ruangan"
+    refrigerator = "refrigerator"
+
+
 class TestResultStatus(str, Enum):
     positive = "positif"
     negative = "negatif"
