@@ -1,6 +1,6 @@
 services:
   db:
-    image: postgres:latest
+    image: pgvector/pgvector:pg19
     env_file:
       - .env
     ports:
