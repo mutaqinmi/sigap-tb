@@ -1,6 +1,7 @@
-from typing import Literal
+from typing import Literal, Optional
 
 from langchain_core.decisions import Choice, Noul
+from apps.api.app.core.agent.retriever import search_guidelines
 from core.agent.models import conversational_llm, reasoning_llm, decision_model, tools, SENSITIVE
 from langchain_core.messages import SystemMessage, ToolMessage
 from langgraph.graph import StateGraph, MessagesState, START, END
@@ -21,6 +22,8 @@ class AgentState(MessagesState):
     route: Literal["conversational", "reasoning"]
     needs_human_review: bool
     confidence: float
+    retrieved_context: Optional[str]
+    citations: Optional[list[dict]]
 
 # Nodes
 def route_llm(state: AgentState) -> Command[Literal["call_llm"]]:
@@ -59,11 +62,45 @@ def route_llm(state: AgentState) -> Command[Literal["call_llm"]]:
     
 def call_llm(state: AgentState) -> dict:
     """LLM decides whether to call a tool or not"""
+
+    context = state.get("retrieved_context", "")
+    system_prompt = f"""Kamu adalah asisten triase klinis TB (SIGAP-TB).
+        Gunakan referensi pedoman medis berikut sebagai dasar jawabanmu. Jika informasi tidak ada di referensi, katakan dengan jelas bahwa perlu konfirmasi dokter/nakes.
+
+        REFERENSI PEDOMAN:
+        {context}
+    """
+
     llm = conversational_llm if state["route"] == "conversational" else reasoning_llm
 
     res = llm.invoke([SystemMessage(content=SYSTEM_PROMPT)] + state["messages"])
     return {
         "messages": [res],
+    }
+
+#TODO: add to edges
+def retrieve(state: AgentState) -> dict:
+    last_message = state["messages"][-1]
+    query = last_message.content if hasattr(last_message, "content") else str(last_message)
+
+    results = search_guidelines(query, top_k=4)
+
+    if not results:
+        return {
+            "retrieved_context": "",
+            "citations": [],
+        }
+
+    context_blocks = []
+    for i, item in enumerate(results, start=1):
+        page_info = f" (hal. {item['page']})" if item.get("page") else ""
+        context_blocks.append(
+            f"[Sumber {i}: {item['source']}{page_info}]\n{item['content']}"
+        )
+
+    return {
+        "retrieved_context": "\n\n---\n\n".join(context_blocks),
+        "citations": results,
     }
 
 def approval(state: AgentState) -> Command[Literal["tools", "call_llm"]]:
@@ -88,6 +125,7 @@ def should_continue(state: AgentState):
 
 # Graph
 builder = StateGraph(AgentState)
+builder.add_node("retrieve", retrieve)
 builder.add_node("route_llm", route_llm)
 builder.add_node("call_llm", call_llm)
 builder.add_node("approval", approval)
