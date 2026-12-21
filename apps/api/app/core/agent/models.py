@@ -1,4 +1,4 @@
-from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenAIClassifier
+from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenAIClassifier, GoogleGenerativeAIEmbeddings
 from core.agent.tool import command_line_tool
 from dotenv import load_dotenv
 load_dotenv()
@@ -32,4 +32,10 @@ reasoning_llm = ChatGoogleGenerativeAI(
 
 decision_model = GoogleGenAIClassifier(
     model="gemini-decision-2"
+)
+
+embedding_model = GoogleGenerativeAIEmbeddings(
+    model="gemini-embedding-2",
+    task_type="RETRIEVAL_DOCUMENT",
+    output_dimensionality=768
 )
