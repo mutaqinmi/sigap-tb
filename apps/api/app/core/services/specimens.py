@@ -14,7 +14,6 @@ WIB = timezone(timedelta(hours=7))
 
 
 def create_specimen(db: Session, specimen_data: SpecimenCreate) -> Specimen:
-    """Validasi relasi, simpan spesimen, lalu kaitkan QR dengan UUID-nya."""
     patient = db.get(Patient, specimen_data.patient_id)
     if patient is None or patient.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Patient not found")
@@ -60,7 +59,6 @@ def create_specimen(db: Session, specimen_data: SpecimenCreate) -> Specimen:
 
 
 def get_specimen(db: Session, specimen_id: UUID) -> Specimen:
-    """Ambil satu spesimen berdasarkan UUID atau kembalikan 404."""
     specimen = db.get(Specimen, specimen_id)
     if specimen is None or specimen.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Specimen not found")

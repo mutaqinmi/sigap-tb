@@ -57,6 +57,24 @@ class TestResultStatus(str, Enum):
     invalid = "invalid"
 
 
+class MycobacteriumTuberculosisIndication(str, Enum):
+    detected = "terdeteksi"
+    not_detected = "tidak terdeteksi"
+    invalid = "tidak valid"
+
+
+class TestResultQuantity(str, Enum):
+    low = "rendah"
+    medium = "sedang"
+    high = "tinggi"
+
+
+class RifampicinResistance(str, Enum):
+    detected = "terdeteksi"
+    indeterminate = "indeterminate"
+    not_detected = "tidak terdeteksi"
+
+
 class ReportStatus(str, Enum):
     draft = "draft"
     edited = "diedit"

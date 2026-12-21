@@ -1,11 +1,36 @@
-from datetime import datetime
+from datetime import date, datetime, time
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Index, String, Text, Uuid, func, text
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    Time,
+    Uuid,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base
-from .enums import ReportStatus, SpecimenStatus, SpecimenStorageMethod, SpecimenTestMethod, TestMethod, TestResultStatus, _enum
+from .enums import (
+    MycobacteriumTuberculosisIndication,
+    ReportStatus,
+    RifampicinResistance,
+    SpecimenStatus,
+    SpecimenStorageMethod,
+    SpecimenTestMethod,
+    TestMethod,
+    TestResultQuantity,
+    TestResultStatus,
+    _enum,
+)
 
 
 class Specimen(Base):
@@ -51,10 +76,26 @@ class SpecimenEligibilityCheck(Base):
 
 class TestResult(Base):
     __tablename__ = "test_results"
-    __table_args__ = (Index("ix_test_results_specimen_id", "specimen_id"),)
+    __table_args__ = (
+        Index("ix_test_results_specimen_id", "specimen_id"),
+        Index("ix_test_results_patient_id", "patient_id"),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
     specimen_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("specimens.id", ondelete="CASCADE"), nullable=False)
+    patient_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("patients.id", ondelete="CASCADE"), nullable=False)
+    exam_date: Mapped[date] = mapped_column(Date, nullable=False)
+    exam_time: Mapped[time] = mapped_column(Time, nullable=False)
+    mycobacterium_tuberculosis_indication: Mapped[MycobacteriumTuberculosisIndication] = mapped_column(
+        _enum(MycobacteriumTuberculosisIndication, "mycobacterium_tuberculosis_indication"),
+        nullable=False,
+    )
+    quantity: Mapped[TestResultQuantity | None] = mapped_column(
+        _enum(TestResultQuantity, "test_result_quantity")
+    )
+    rifampicin_resistance: Mapped[RifampicinResistance | None] = mapped_column(
+        _enum(RifampicinResistance, "rifampicin_resistance")
+    )
     method: Mapped[TestMethod] = mapped_column(_enum(TestMethod, "test_method"), nullable=False)
     result: Mapped[TestResultStatus] = mapped_column(_enum(TestResultStatus, "test_result_status"), nullable=False)
     value: Mapped[str | None] = mapped_column(String(100))
