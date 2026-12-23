@@ -15,8 +15,15 @@ from core.databases.models import (
     SpecimenStatus,
     SpecimenStorageMethod,
     User,
+    Gender,
+    PatientScreening,
+    SpecimenCategory,
 )
-from core.databases.schemas import SpecimenCreate, SpecimenEligibilityCreate
+from core.databases.schemas import (
+    SpecimenCreate,
+    SpecimenEligibilityCreate,
+    SpecimenRegistrationCreate,
+)
 
 WIB = timezone(timedelta(hours=7))
 STORAGE_DURATIONS = {
@@ -84,6 +91,136 @@ def get_specimen(db: Session, specimen_id: UUID) -> Specimen:
     if specimen is None or specimen.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Specimen not found")
     return specimen
+
+
+def register_patient_and_specimens(
+    db: Session,
+    payload: SpecimenRegistrationCreate,
+    lab_user: User,
+) -> dict:
+    cluster_id = lab_user.cluster_id
+    if cluster_id is None:
+        raise HTTPException(status_code=403, detail="Laboran facility is not configured")
+
+    patient_data = payload.patient
+    gender_value = patient_data.gender.strip().upper()
+    if gender_value not in {"L", "P"}:
+        raise HTTPException(status_code=422, detail="Gender must be L or P")
+
+    patient = None
+    if patient_data.patient_id is not None:
+        patient = db.get(Patient, patient_data.patient_id)
+        if patient is None or patient.deleted_at is not None:
+            raise HTTPException(status_code=404, detail="Patient not found")
+        patient.name = patient_data.name
+        patient.gender = Gender(gender_value)
+        patient.date_of_birth = patient_data.date_of_birth
+        patient.phone_number = patient_data.phone_number
+        if patient_data.medical_record_number:
+            patient.medical_record_number = patient_data.medical_record_number
+    else:
+        if not patient_data.name.strip():
+            raise HTTPException(status_code=422, detail="Patient name is required")
+        if not patient_data.phone_number.strip():
+            raise HTTPException(status_code=422, detail="Patient phone number is required")
+        if patient_data.medical_record_number:
+            existing_patient = db.scalars(
+                select(Patient).where(
+                    Patient.medical_record_number == patient_data.medical_record_number,
+                    Patient.deleted_at.is_(None),
+                )
+            ).first()
+            if existing_patient is not None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Medical record number already exists; provide patient_id",
+                )
+        patient = Patient(
+            id=uuid4(),
+            cluster_id=cluster_id,
+            medical_record_number=patient_data.medical_record_number,
+            name=patient_data.name.strip(),
+            gender=Gender(gender_value),
+            date_of_birth=patient_data.date_of_birth,
+            phone_number=patient_data.phone_number.strip(),
+        )
+        db.add(patient)
+        db.flush()
+
+    screening = PatientScreening(
+        patient_id=patient.id,
+        diabetes_mellitus=payload.screening.diabetes_mellitus,
+        hiv_status=payload.screening.hiv_status,
+        smoking=payload.screening.smoking,
+        passive_smoking=payload.screening.passive_smoking,
+        checked_by_id=lab_user.id,
+    )
+    db.add(screening)
+    db.flush()
+
+    categories = list(dict.fromkeys(payload.categories))
+    if not categories:
+        raise HTTPException(status_code=422, detail="At least one specimen category is required")
+    if len(categories) > 2:
+        raise HTTPException(status_code=422, detail="Maximum two specimen categories are allowed")
+
+    collected_at = datetime.combine(
+        payload.collected_date,
+        payload.collected_time,
+        tzinfo=WIB,
+    )
+    if collected_at > datetime.now(timezone.utc):
+        raise HTTPException(status_code=422, detail="Specimen collection time cannot be in the future")
+
+    specimens = []
+    for category in categories:
+        specimen_id = uuid4()
+        specimen = Specimen(
+            id=specimen_id,
+            qr_code=f"SIGAP-TB:{category.value.upper()}:{specimen_id}",
+            patient_id=patient.id,
+            origin_cluster_id=cluster_id,
+            examining_cluster_id=cluster_id,
+            created_by_id=lab_user.id,
+            status=SpecimenStatus.collected,
+            collected_at=collected_at,
+            test_method=payload.test_method,
+            storage_method=payload.storage_method,
+            storage_deadline_at=calculate_storage_deadline(
+                collected_at,
+                payload.storage_method,
+            ),
+            category=category,
+            notes=payload.notes,
+        )
+        db.add(specimen)
+        specimens.append(specimen)
+
+    db.commit()
+    db.refresh(patient)
+    db.refresh(screening)
+    for specimen in specimens:
+        db.refresh(specimen)
+    return {
+        "patient": {
+            "id": str(patient.id),
+            "name": patient.name,
+            "gender": patient.gender.value,
+            "date_of_birth": patient.date_of_birth.isoformat() if patient.date_of_birth else None,
+            "phone_number": patient.phone_number,
+            "medical_record_number": patient.medical_record_number,
+        },
+        "screening": {
+            "id": str(screening.id),
+            "patient_id": str(screening.patient_id),
+            "diabetes_mellitus": screening.diabetes_mellitus,
+            "hiv_status": screening.hiv_status,
+            "smoking": screening.smoking,
+            "passive_smoking": screening.passive_smoking,
+            "checked_at": screening.checked_at,
+        },
+        "specimens": specimens,
+    }
 
 
 def list_lab_specimens(db: Session, cluster_id: UUID) -> list[Specimen]:

@@ -24,6 +24,7 @@ from .enums import (
     ReportStatus,
     RifampicinResistance,
     SpecimenStatus,
+    SpecimenCategory,
     SpecimenStorageMethod,
     SpecimenTestMethod,
     TestMethod,
@@ -56,6 +57,9 @@ class Specimen(Base):
     lab_received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     storage_deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notes: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[SpecimenCategory | None] = mapped_column(
+        _enum(SpecimenCategory, "specimen_category")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -24,6 +24,17 @@ class Gender(str, Enum):
     P = "P"
 
 
+class ScreeningAnswer(str, Enum):
+    yes = "ya"
+    no = "tidak"
+    unknown = "tidak_diketahui"
+
+
+class SpecimenCategory(str, Enum):
+    morning = "pagi"
+    spot = "sewaktu"
+
+
 class SpecimenStatus(str, Enum):
     collected = "dikumpulkan"
     in_transit = "dalam_perjalanan"
@@ -93,6 +104,25 @@ class ChangeRequestStatus(str, Enum):
     pending = "menunggu"
     approved = "disetujui"
     rejected = "ditolak"
+
+
+class RecollectionStatus(str, Enum):
+    pending = "menunggu"
+    requested = "diminta"
+    completed = "selesai"
+    cancelled = "dibatalkan"
+
+
+class DailyPlanStatus(str, Enum):
+    draft = "draft"
+    finalized = "final"
+
+
+class SampleBatchStatus(str, Enum):
+    proposed = "diusulkan"
+    approved = "disetujui"
+    dispatched = "dikirim"
+    cancelled = "dibatalkan"
 
 
 class ReferralStatus(str, Enum):

@@ -5,7 +5,7 @@ from sqlalchemy import Date, DateTime, ForeignKey, Index, String, Text, Uuid, fu
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base
-from .enums import Gender, _enum
+from .enums import Gender, ScreeningAnswer, _enum
 
 
 class Patient(Base):
@@ -43,3 +43,47 @@ class Patient(Base):
         onupdate=func.now(),
     )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PatientScreening(Base):
+    __tablename__ = "patient_screenings"
+    __table_args__ = (
+        Index("ix_patient_screenings_patient_id", "patient_id"),
+        Index("ix_patient_screenings_checked_at", "checked_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        primary_key=True,
+        server_default=text("gen_random_uuid()"),
+    )
+    patient_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("patients.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    diabetes_mellitus: Mapped[ScreeningAnswer] = mapped_column(
+        _enum(ScreeningAnswer, "screening_answer"),
+        nullable=False,
+    )
+    hiv_status: Mapped[ScreeningAnswer] = mapped_column(
+        _enum(ScreeningAnswer, "screening_answer"),
+        nullable=False,
+    )
+    smoking: Mapped[ScreeningAnswer] = mapped_column(
+        _enum(ScreeningAnswer, "screening_answer"),
+        nullable=False,
+    )
+    passive_smoking: Mapped[ScreeningAnswer] = mapped_column(
+        _enum(ScreeningAnswer, "screening_answer"),
+        nullable=False,
+    )
+    checked_by_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+    )
+    checked_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )

@@ -3,7 +3,19 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from .models.enums import SpecimenStatus, SpecimenStorageMethod, SpecimenTestMethod
+from .models.enums import (
+    MycobacteriumTuberculosisIndication,
+    ReportStatus,
+    RifampicinResistance,
+    ScreeningAnswer,
+    SpecimenCategory,
+    SpecimenStatus,
+    SpecimenStorageMethod,
+    SpecimenTestMethod,
+    TestMethod,
+    TestResultQuantity,
+    TestResultStatus,
+)
 
 
 class UserLogin(BaseModel):
@@ -25,6 +37,7 @@ class SpecimenCreate(BaseModel):
     origin_cluster_id: UUID
     examining_cluster_id: UUID
     notes: str | None
+    category: SpecimenCategory | None = None
 
 
 class SpecimenRead(BaseModel):
@@ -42,6 +55,51 @@ class SpecimenRead(BaseModel):
     origin_cluster_id: UUID | None
     examining_cluster_id: UUID | None
     notes: str | None
+    category: SpecimenCategory | None = None
+
+
+class PatientRegistration(BaseModel):
+    patient_id: UUID | None = None
+    name: str
+    gender: str
+    date_of_birth: date
+    phone_number: str
+    medical_record_number: str | None = None
+
+
+class PatientScreeningCreate(BaseModel):
+    diabetes_mellitus: ScreeningAnswer
+    hiv_status: ScreeningAnswer
+    smoking: ScreeningAnswer
+    passive_smoking: ScreeningAnswer
+
+
+class SpecimenRegistrationCreate(BaseModel):
+    patient: PatientRegistration
+    screening: PatientScreeningCreate
+    categories: list[SpecimenCategory]
+    test_method: SpecimenTestMethod
+    collected_date: date
+    collected_time: time
+    storage_method: SpecimenStorageMethod
+    notes: str | None = None
+
+
+class PatientScreeningRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    patient_id: UUID
+    diabetes_mellitus: ScreeningAnswer
+    hiv_status: ScreeningAnswer
+    smoking: ScreeningAnswer
+    passive_smoking: ScreeningAnswer
+    checked_at: datetime
+
+
+class SpecimenRegistrationRead(BaseModel):
+    patient: dict
+    screening: PatientScreeningRead
+    specimens: list[SpecimenRead]
 
 
 class SpecimenEligibilityCreate(BaseModel):
@@ -71,3 +129,112 @@ class SpecimenEligibilityRead(BaseModel):
     is_expired: bool | None
     remaining_seconds: int | None
     latest_check: SpecimenEligibilityCheckRead | None = None
+
+
+class SpecimenScan(BaseModel):
+    qr_code: str
+
+
+class RecollectionRequestCreate(BaseModel):
+    reason: str
+
+
+class LabQuotaRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    cluster_id: UUID
+    quota_date: date
+    daily_limit: int
+    used_count: int
+
+
+class LabQuotaCreate(BaseModel):
+    quota_date: date
+    daily_limit: int
+
+
+class DailySamplePlanRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    cluster_id: UUID
+    plan_date: date
+    status: str
+    priority_specimen_ids: list[str]
+    rationale: str | None
+    finalized_at: datetime | None
+
+
+class SampleBatchCreate(BaseModel):
+    specimen_ids: list[UUID]
+    notes: str | None = None
+
+
+class SampleBatchApproval(BaseModel):
+    approved: bool
+    notes: str | None = None
+
+
+class SampleBatchRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    cluster_id: UUID
+    status: str
+    proposed_at: datetime
+    approved_at: datetime | None
+    dispatched_at: datetime | None
+    notes: str | None
+
+
+class TestResultCreate(BaseModel):
+    specimen_id: UUID
+    exam_date: date
+    exam_time: time
+    method: TestMethod
+    mycobacterium_tuberculosis_indication: MycobacteriumTuberculosisIndication
+    quantity: TestResultQuantity | None = None
+    rifampicin_resistance: RifampicinResistance | None = None
+    result: TestResultStatus
+    value: str | None = None
+    notes: str | None = None
+
+
+class TestResultRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    specimen_id: UUID
+    patient_id: UUID
+    exam_date: date
+    exam_time: time
+    method: TestMethod
+    mycobacterium_tuberculosis_indication: MycobacteriumTuberculosisIndication
+    quantity: TestResultQuantity | None
+    rifampicin_resistance: RifampicinResistance | None
+    result: TestResultStatus
+    value: str | None
+    notes: str | None
+    tested_at: datetime
+
+
+class ReportDraftCreate(BaseModel):
+    specimen_id: UUID
+    ai_draft: str | None = None
+    final_content: str | None = None
+
+
+class ReportRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: UUID
+    specimen_id: UUID
+    ai_draft: str | None
+    final_content: str | None
+    status: ReportStatus
+    approved_by_id: UUID | None
+    approved_at: datetime | None
+
+
+class ReportApproval(BaseModel):
+    final_content: str
+
+
+class GuidelineQuery(BaseModel):
+    question: str = None

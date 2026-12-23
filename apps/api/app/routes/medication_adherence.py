@@ -27,19 +27,11 @@ def get_patient_adherence(patient_id: UUID) -> dict:
     return {"message": "hello world"}
 
 
-@router.post(
-    "/confirmations",
-    dependencies=[
-        Depends(require_roles(UserRole.patient, UserRole.caregiver))
-    ],
-)
+@router.post("/confirmations",dependencies=[Depends(require_roles(UserRole.patient, UserRole.caregiver))],)
 def confirm_medication_intake() -> dict:
     return {"message": "hello world"}
 
 
-@router.post(
-    "/patients/{patient_id}/monitoring",
-    dependencies=[Depends(require_roles(UserRole.tb_programmer))],
-)
+@router.post("/patients/{patient_id}/monitoring",dependencies=[Depends(require_roles(UserRole.tb_programmer))],)
 def record_adherence_monitoring(patient_id: UUID) -> dict:
     return {"message": "hello world"}
