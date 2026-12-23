@@ -63,10 +63,16 @@ class Specimen(Base):
 
 class SpecimenEligibilityCheck(Base):
     __tablename__ = "specimen_eligibility_checks"
-    __table_args__ = (CheckConstraint("eligible OR rejection_reason IS NOT NULL", name="ck_specimen_eligibility_rejection_reason"),)
+    __table_args__ = (
+        CheckConstraint(
+            "eligible OR rejection_reason IS NOT NULL",
+            name="ck_specimen_eligibility_rejection_reason",
+        ),
+        Index("ix_specimen_eligibility_checks_specimen_id", "specimen_id"),
+    )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
-    specimen_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("specimens.id", ondelete="CASCADE"), nullable=False, unique=True)
+    specimen_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("specimens.id", ondelete="CASCADE"), nullable=False)
     eligible: Mapped[bool] = mapped_column(Boolean, nullable=False)
     rejection_reason: Mapped[str | None] = mapped_column(Text)
     checked_by_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"))

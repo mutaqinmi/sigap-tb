@@ -1,10 +1,15 @@
 from typing import Literal
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 from langgraph.types import Command
 from core.agent.graph import graph
+from core.services.auth import current_user
 
-agent_router = APIRouter(prefix="/agent", tags=["agent"])
+agent_router = APIRouter(
+    prefix="/agent",
+    tags=["agent"],
+    dependencies=[Depends(current_user)],
+)
 
 class ChatRequest(BaseModel):
     message: str
