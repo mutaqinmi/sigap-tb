@@ -1,1 +1,27 @@
 @import 'tailwindcss';
+@import '@fontsource-variable/plus-jakarta-sans';
+
+/* Design tokens taken from the current Figma draft; update them here when the design changes */
+@theme {
+	--font-sans: 'Plus Jakarta Sans Variable', ui-sans-serif, system-ui, sans-serif;
+
+	--color-primary: #296884;
+	--color-primary-hover: #1f536c;
+	--color-primary-soft: #e6f4f7;
+	--color-ink: #1b2b34;
+	--color-muted: #4a5f69;
+	--color-surface: #eff3f2;
+	--color-line: #bdcfd5;
+
+	--radius-field: 0.75rem;
+	--radius-card: 1.25rem;
+
+	--shadow-card: 0 0 8px rgb(0 0 0 / 0.1);
+	--shadow-nav: 0 -4px 16px rgb(31 83 108 / 0.07);
+}
+
+@layer base {
+	body {
+		@apply bg-white font-sans text-ink antialiased;
+	}
+}
