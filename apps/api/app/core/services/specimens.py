@@ -107,6 +107,16 @@ def register_patient_and_specimens(
     if gender_value not in {"L", "P"}:
         raise HTTPException(status_code=422, detail="Gender must be L or P")
 
+    origin_cluster = db.get(Cluster, payload.origin_cluster_id)
+    examining_cluster = db.get(Cluster, payload.examining_cluster_id)
+    if origin_cluster is None or examining_cluster is None:
+        raise HTTPException(status_code=404, detail="Health facility not found")
+    if payload.examining_cluster_id != cluster_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Examining facility must match the authenticated Laboran facility",
+        )
+
     patient = None
     if patient_data.patient_id is not None:
         patient = db.get(Patient, patient_data.patient_id)
@@ -179,8 +189,8 @@ def register_patient_and_specimens(
             id=specimen_id,
             qr_code=f"SIGAP-TB:{category.value.upper()}:{specimen_id}",
             patient_id=patient.id,
-            origin_cluster_id=cluster_id,
-            examining_cluster_id=cluster_id,
+            origin_cluster_id=payload.origin_cluster_id,
+            examining_cluster_id=payload.examining_cluster_id,
             created_by_id=lab_user.id,
             status=SpecimenStatus.collected,
             collected_at=collected_at,

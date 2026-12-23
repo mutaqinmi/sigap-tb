@@ -82,6 +82,8 @@ class SpecimenRegistrationCreate(BaseModel):
     collected_date: date
     collected_time: time
     storage_method: SpecimenStorageMethod
+    origin_cluster_id: UUID
+    examining_cluster_id: UUID
     notes: str | None = None
 
 
