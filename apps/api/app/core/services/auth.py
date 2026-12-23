@@ -6,9 +6,11 @@ import jwt
 from dotenv import load_dotenv
 from fastapi import Cookie, Depends, HTTPException
 from pwdlib import PasswordHash
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from core.databases.engine import get_db
+from core.databases.models import User, UserRole
 from core.databases.models.audit import RevokedToken
 
 load_dotenv()
@@ -45,6 +47,43 @@ def get_payload(
 
 def current_user(payload: dict = Depends(get_payload)) -> str:
     return payload["sub"]
+
+def require_roles(*allowed_roles: UserRole):
+    def role_dependency(
+        username: str = Depends(current_user),
+        db: Session = Depends(get_db),
+    ) -> User:
+        user = db.scalars(
+            select(User).where(
+                User.username == username,
+                User.is_active.is_(True),
+                User.deleted_at.is_(None),
+            )
+        ).first()
+        if user is None:
+            raise unauthorized("User not found or inactive")
+        if user.role not in allowed_roles:
+            raise HTTPException(status_code=403, detail="Insufficient role")
+        return user
+
+    return role_dependency
+
+def current_lab_technician(
+    username: str = Depends(current_user),
+    db: Session = Depends(get_db),
+) -> User:
+    user = db.scalars(
+        select(User).where(
+            User.username == username,
+            User.is_active.is_(True),
+            User.deleted_at.is_(None),
+        )
+    ).first()
+    if user is None:
+        raise unauthorized("User not found or inactive")
+    if user.role != UserRole.lab_technician:
+        raise HTTPException(status_code=403, detail="Laboran role required")
+    return user
 
 def create_access_token(username: str) -> str:
     payload = {

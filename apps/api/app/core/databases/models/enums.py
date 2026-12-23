@@ -14,7 +14,9 @@ class UserRole(str, Enum):
     admin = "admin"
     doctor = "dokter"
     lab_technician = "laboran"
+    tb_programmer = "programer_tb"
     patient = "pasien"
+    caregiver = "pendamping"
 
 
 class Gender(str, Enum):

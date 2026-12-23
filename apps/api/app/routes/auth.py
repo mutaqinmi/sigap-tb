@@ -24,7 +24,7 @@ def login(response: Response, credentials: UserLogin, db: Session = Depends(get_
     user = db.scalars(select(User).where(User.username == credentials.username)).first()
 
     if not user or not hasher.verify(credentials.password, user.hashed_password):
-        raise unauthorized("Username atau password salah")
+        raise unauthorized("username or password is incorrect")
     
     token = create_access_token(credentials.username)
 
