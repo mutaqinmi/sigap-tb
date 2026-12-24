@@ -1,0 +1,7 @@
+import { error } from '@sveltejs/kit';
+import type { PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ parent }) => {
+	const { user } = await parent();
+	if (user.role !== 'laboran') error(404, 'Halaman tidak ditemukan');
+};
