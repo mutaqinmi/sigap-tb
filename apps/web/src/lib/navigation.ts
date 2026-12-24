@@ -27,7 +27,7 @@ const profile: NavItem = { slug: 'profil', label: 'Profil', icon: CircleUser };
 export const NAVIGATION: Record<Role, NavItem[]> = {
 	laboran: [
 		home,
-		{ slug: 'spesimen', label: 'Spesimen', icon: TestTube },
+		{ slug: 'sampel', label: 'Sampel', icon: TestTube },
 		{ slug: 'pindai', label: 'Pindai', icon: QrCode, featured: true },
 		{ slug: 'riwayat', label: 'Riwayat', icon: History },
 		profile
