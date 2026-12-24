@@ -4,7 +4,7 @@
 	import { resolve } from '$app/paths';
 	import Button from '#lib/components/Button.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
-	import { CATEGORIES, statusOf, type PatientSpecimens } from '#lib/specimens.ts';
+	import { CATEGORIES, needsCheck, statusOf, type PatientSpecimens } from '#lib/specimens.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -76,9 +76,30 @@
 		<ul class="mt-3 grid gap-2">
 			{#each CATEGORIES as category (category.value)}
 				{@const status = statusOf(selected.samples[category.value])}
-				<li class="rounded-field border border-line p-3 text-sm">
-					<span class="block font-bold">{category.label}</span>
-					<span class={status.color}>{status.label}</span>
+				{@const specimen = selected.samples[category.value]}
+				<li>
+					{#if specimen}
+						<a
+							href={resolve(
+								needsCheck(specimen.status)
+									? '/(app)/sampel/[patient]/[category]/kelayakan'
+									: '/(app)/sampel/[patient]/[category]',
+								{ patient: selected.patientCode, category: category.value }
+							)}
+							class="flex items-center gap-3 rounded-field border border-line p-3 text-sm transition hover:border-primary hover:bg-primary-soft active:scale-[0.98]"
+						>
+							<span class="flex-1">
+								<span class="block font-bold">{category.label}</span>
+								<span class={status.color}>{status.label}</span>
+							</span>
+							<ChevronRight size={20} class="text-primary" />
+						</a>
+					{:else}
+						<div class="rounded-field border border-dashed border-line p-3 text-sm">
+							<span class="block font-bold">{category.label}</span>
+							<span class={status.color}>{status.label}</span>
+						</div>
+					{/if}
 				</li>
 			{/each}
 		</ul>

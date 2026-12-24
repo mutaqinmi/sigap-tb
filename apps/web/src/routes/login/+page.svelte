@@ -6,15 +6,9 @@
 	import TextField from '#lib/components/TextField.svelte';
 	import type { PageProps } from './$types';
 
-	let { form }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 
 	let submitting = $state(false);
-
-	const demoAccounts = [
-		{ username: 'laboran01', label: 'Laboran01' },
-		{ username: 'dokter12', label: 'Dokter12' },
-		{ username: 'pasien011', label: 'Pasien011' }
-	];
 </script>
 
 <svelte:head><title>Masuk · Sigap-TB</title></svelte:head>
@@ -68,16 +62,16 @@
 		<Card>
 			<h2 class="text-sm font-semibold">Akun Demo Cepat</h2>
 			<div class="mt-2 flex flex-wrap gap-2">
-				{#each demoAccounts as account (account.username)}
+				{#each data.demoUsernames as username (username)}
 					<button
 						type="submit"
 						name="demo"
-						value={account.username}
+						value={username}
 						formaction="?/demo"
 						formnovalidate
-						class="min-h-11 cursor-pointer rounded-field border border-line bg-surface px-3 text-sm hover:bg-primary-soft"
+						class="min-h-11 cursor-pointer rounded-field border border-line bg-surface px-3 text-sm capitalize hover:bg-primary-soft"
 					>
-						{account.label}
+						{username}
 					</button>
 				{/each}
 			</div>

@@ -1,5 +1,5 @@
 import type { Cookies } from '@sveltejs/kit';
-import { DEMO_ACCOUNTS } from '#lib/server/dummy/accounts.ts';
+import { DEMO_ACCOUNTS } from './accounts.ts';
 import type { SessionUser } from '#lib/roles.ts';
 
 // DUMMY SESSION, NOT SECURE: the cookie only stores a demo username.

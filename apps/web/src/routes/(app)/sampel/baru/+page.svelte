@@ -7,6 +7,7 @@
 	import Button from '#lib/components/Button.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
 	import { CATEGORIES } from '#lib/specimens.ts';
+	import type { PageProps } from './$types';
 
 	const STEPS = ['Data Pasien', 'Skrining', 'Lab Sampel'];
 	const QUESTIONS = [
@@ -16,7 +17,6 @@
 		['passive_smoker', 'Perokok pasif']
 	];
 	const ANSWERS = ['Ya', 'Tidak', 'Tidak Diketahui'];
-	const ORIGIN = 'Puskesmas Mangkubumi';
 	const STORAGE = [
 		{ value: 'room', title: 'Suhu ruang', note: '24 jam ketahanan', icon: Thermometer },
 		{
@@ -31,6 +31,8 @@
 	const caption = 'text-xs font-semibold uppercase text-muted';
 	const card =
 		'flex cursor-pointer items-center gap-3 rounded-field border border-line p-3.5 text-sm has-checked:border-primary has-checked:bg-primary-soft';
+
+	let { data }: PageProps = $props();
 
 	let step = $state(0);
 	let facility = $state('');
@@ -64,7 +66,7 @@
 	}
 
 	function choose() {
-		const name = choice === 'origin' ? ORIGIN : other.trim();
+		const name = choice === 'origin' ? data.originFacility : other.trim();
 		if (!name) return;
 		facility = name;
 		sheet = false;
@@ -231,7 +233,11 @@
 					</fieldset>
 					<label class={caption}>
 						Faskes Asal
-						<input value={ORIGIN} readonly class="{box} mt-1.5 bg-surface! text-muted!" />
+						<input
+							value={data.originFacility}
+							readonly
+							class="{box} mt-1.5 bg-surface! text-muted!"
+						/>
 					</label>
 					<div>
 						<p class="{caption} mb-1.5">Faskes Pemeriksa</p>
@@ -274,7 +280,7 @@
 			<input type="radio" value="origin" bind:group={choice} class="size-4 accent-primary" />
 			<span>
 				<span class="block font-semibold">Sama dengan faskes asal</span>
-				<span class="text-muted">{ORIGIN}</span>
+				<span class="text-muted">{data.originFacility}</span>
 			</span>
 		</label>
 		<label class="{card} font-semibold">

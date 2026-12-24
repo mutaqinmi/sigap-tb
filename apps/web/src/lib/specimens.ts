@@ -17,6 +17,38 @@ export type Specimen = {
 	status: SpecimenStatus;
 };
 
+// Same values as the backend storage_method
+export type StorageMethod = 'suhu_ruangan' | 'refrigerator';
+
+export type SpecimenDetail = Specimen & {
+	testMethod: 'TCM' | 'Mikroskopis';
+	collectedAt: number;
+	storage: StorageMethod;
+	originFacility: string;
+	examiningFacility: string;
+	notes?: string;
+	rejectionReason?: string;
+};
+
+export const STORAGE: Record<StorageMethod, { label: string; hours: number }> = {
+	suhu_ruangan: { label: 'Disimpan di suhu ruang', hours: 24 },
+	refrigerator: { label: 'Disimpan di refrigerator', hours: 7 * 24 }
+};
+
+export const deadlineOf = (specimen: SpecimenDetail) =>
+	specimen.collectedAt + STORAGE[specimen.storage].hours * 60 * 60 * 1000;
+
+export const ELIGIBILITY_CHECKS = [
+	'Wadah utuh',
+	'Label cocok',
+	'Volume cukup',
+	'Sisa waktu dan suhu sesuai SOP'
+];
+
+// Statuses that still have to pass the eligibility check
+export const needsCheck = (status: SpecimenStatus) =>
+	status === 'dikumpulkan' || status === 'dalam_perjalanan' || status === 'diterima';
+
 export type PatientSpecimens = {
 	patientCode: string;
 	samples: Partial<Record<SpecimenCategory, Specimen>>;

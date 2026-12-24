@@ -1,10 +1,79 @@
-import type { Specimen } from '#lib/specimens.ts';
+import { error } from '@sveltejs/kit';
+import type { Cookies } from '@sveltejs/kit';
+import { deadlineOf, type SpecimenDetail } from '#lib/specimens.ts';
+import { EXAMINING_FACILITY, ORIGIN_FACILITY } from './facilities.ts';
+import { getSessionUser } from './session.ts';
 
-// Synthetic data only
-export const DUMMY_SPECIMENS: Specimen[] = [
-	{ id: '1', patientCode: 'P-0712A', category: 'sewaktu', status: 'dikumpulkan' },
-	{ id: '2', patientCode: 'P-0711A', category: 'pagi', status: 'proses_uji' },
-	{ id: '3', patientCode: 'P-0711A', category: 'sewaktu', status: 'selesai' },
-	{ id: '4', patientCode: 'P-0710B', category: 'pagi', status: 'diuji' },
-	{ id: '5', patientCode: 'P-0710B', category: 'sewaktu', status: 'tidak_layak' }
+// Synthetic data only. Changes made by the form actions live in memory until the server restarts.
+const minutesAgo = (minutes: number) => Date.now() - minutes * 60 * 1000;
+
+const facilities = {
+	testMethod: 'TCM',
+	storage: 'suhu_ruangan',
+	originFacility: ORIGIN_FACILITY,
+	examiningFacility: EXAMINING_FACILITY
+} as const;
+
+export const DUMMY_SPECIMENS: SpecimenDetail[] = [
+	{
+		...facilities,
+		id: '1',
+		patientCode: 'P-0712A',
+		category: 'sewaktu',
+		status: 'dikumpulkan',
+		collectedAt: minutesAgo(19.5 * 60)
+	},
+	{
+		...facilities,
+		id: '2',
+		patientCode: 'P-0711A',
+		category: 'pagi',
+		status: 'proses_uji',
+		collectedAt: minutesAgo(8 * 60)
+	},
+	{
+		...facilities,
+		id: '3',
+		patientCode: 'P-0711A',
+		category: 'sewaktu',
+		status: 'selesai',
+		collectedAt: minutesAgo(30 * 60)
+	},
+	{
+		...facilities,
+		id: '4',
+		patientCode: 'P-0710B',
+		category: 'pagi',
+		status: 'diuji',
+		collectedAt: minutesAgo(12 * 60)
+	},
+	{
+		...facilities,
+		id: '5',
+		patientCode: 'P-0710B',
+		category: 'sewaktu',
+		status: 'tidak_layak',
+		collectedAt: minutesAgo(26 * 60)
+	}
 ];
+
+export const findSpecimen = (patient: string, category: string) =>
+	DUMMY_SPECIMENS.find((item) => item.patientCode === patient && item.category === category);
+
+// A sample that was just registered is not stored yet, so it gets a full day
+export function specimenTiming(patient: string, category: string) {
+	const specimen = findSpecimen(patient, category);
+	return {
+		deadline: specimen ? deadlineOf(specimen) : Date.now() + 24 * 60 * 60 * 1000,
+		status: specimen?.status ?? 'dikumpulkan'
+	};
+}
+
+// Form actions skip layout guards, so the role is checked here as well
+export function requireSpecimen(cookies: Cookies, patient: string, category: string) {
+	const specimen = findSpecimen(patient, category);
+	if (getSessionUser(cookies)?.role !== 'laboran' || !specimen) {
+		error(404, 'Halaman tidak ditemukan');
+	}
+	return specimen;
+}

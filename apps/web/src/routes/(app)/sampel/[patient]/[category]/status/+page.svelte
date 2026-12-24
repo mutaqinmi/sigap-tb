@@ -2,29 +2,24 @@
 	import { ArrowLeft } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import Countdown from '#lib/components/Countdown.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	// Dummy countdown until the API provides the storage deadline
-	let remaining = $state(6 * 60 * 60);
+	// How many timeline steps each status has passed
+	const REACHED = {
+		dikumpulkan: 1,
+		dalam_perjalanan: 1,
+		diterima: 2,
+		layak: 2,
+		tidak_layak: 2,
+		proses_uji: 3,
+		diuji: 3,
+		selesai: 4
+	};
 
-	$effect(() => {
-		const deadline = Date.now() + 6 * 60 * 60 * 1000;
-		const timer = setInterval(() => {
-			remaining = Math.max(0, Math.round((deadline - Date.now()) / 1000));
-		}, 1000);
-		return () => clearInterval(timer);
-	});
-
-	const clock = $derived(
-		[Math.floor(remaining / 3600), Math.floor(remaining / 60) % 60, remaining % 60]
-			.map((part) => String(part).padStart(2, '0'))
-			.join(' : ')
-	);
-
-	// Only the first step is reached in this dummy data
-	const reached = 1;
+	const reached = $derived(REACHED[data.status]);
 	const steps = [
 		['Pot Spesimen Dikirim', 'Perjalanan ke faskes pemeriksa'],
 		['Pot Spesimen Diterima', 'QR dipindai di faskes pemeriksa'],
@@ -53,7 +48,7 @@
 	<div class="mt-4 flex items-center justify-between rounded-card bg-surface p-5 shadow-card">
 		<div>
 			<p class="text-sm text-primary">Sisa waktu simpan</p>
-			<p class="text-2xl font-bold tabular-nums" role="timer">{clock}</p>
+			<Countdown deadline={data.deadline} class="text-2xl font-bold" />
 		</div>
 		<figure class="text-center text-xs font-bold">
 			<img src={data.qr} alt="QR Code sampel" class="size-20" />
@@ -67,7 +62,8 @@
 			{#each steps as [title, note], index (title)}
 				<li class="relative pb-5 pl-9 last:pb-0" style:animation-delay="{index * 90}ms">
 					{#if index < steps.length - 1}
-						<span class="absolute top-5 bottom-0 left-2.5 border-l border-dashed border-line"></span>
+						<span class="absolute top-5 bottom-0 left-2.5 border-l border-dashed border-line"
+						></span>
 					{/if}
 					<span
 						class={[
