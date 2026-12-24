@@ -3,17 +3,18 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Button from '#lib/components/Button.svelte';
+	import Sheet from '#lib/components/Sheet.svelte';
 	import { CATEGORIES, statusOf, type PatientSpecimens } from '#lib/specimens.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	let dialog: HTMLDialogElement;
+	let sheet = $state(false);
 	let selected = $state<PatientSpecimens>();
 
 	function open(patient: PatientSpecimens) {
 		selected = patient;
-		dialog.showModal();
+		sheet = true;
 	}
 </script>
 
@@ -69,25 +70,18 @@
 	{/each}
 </ul>
 
-<dialog
-	bind:this={dialog}
-	aria-labelledby="sample-dialog-title"
-	onclick={(event) => event.target === dialog && dialog.close()}
-	class="mx-auto mt-auto mb-0 w-full max-w-md rounded-t-card text-ink backdrop:bg-black/50 lg:mb-auto lg:rounded-card"
->
+<Sheet bind:open={sheet} label="Sampel pasien">
 	{#if selected}
-		<div class="p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
-			<h2 id="sample-dialog-title" class="font-bold">Sampel pasien {selected.patientCode}</h2>
-			<ul class="mt-3 grid gap-2">
-				{#each CATEGORIES as category (category.value)}
-					{@const status = statusOf(selected.samples[category.value])}
-					<li class="rounded-field border border-line p-3 text-sm">
-						<span class="block font-bold">{category.label}</span>
-						<span class={status.color}>{status.label}</span>
-					</li>
-				{/each}
-			</ul>
-			<Button class="mt-4" onclick={() => dialog.close()}>Tutup</Button>
-		</div>
+		<h2 class="font-bold">Sampel pasien {selected.patientCode}</h2>
+		<ul class="mt-3 grid gap-2">
+			{#each CATEGORIES as category (category.value)}
+				{@const status = statusOf(selected.samples[category.value])}
+				<li class="rounded-field border border-line p-3 text-sm">
+					<span class="block font-bold">{category.label}</span>
+					<span class={status.color}>{status.label}</span>
+				</li>
+			{/each}
+		</ul>
+		<Button class="mt-4" onclick={() => (sheet = false)}>Tutup</Button>
 	{/if}
-</dialog>
+</Sheet>

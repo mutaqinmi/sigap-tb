@@ -25,3 +25,60 @@
 		@apply bg-white font-sans text-ink antialiased;
 	}
 }
+
+/* Motion */
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translateY(12px);
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	/* Login card and its error message */
+	main > form,
+	[role='alert'] {
+		animation: rise 0.35s ease-out backwards;
+	}
+
+	::view-transition-old(root) {
+		animation: 0.12s ease-in both fade-out;
+	}
+
+	::view-transition-new(root) {
+		animation: 0.25s ease-out 0.08s both rise;
+	}
+
+	/* The menu stays still while the page changes */
+	nav[aria-label='Menu utama'] {
+		view-transition-name: menu;
+	}
+
+	nav a > span {
+		transition:
+			scale 0.15s ease-out,
+			background-color 0.25s;
+	}
+
+	nav a:active > span {
+		scale: 0.88;
+	}
+
+	button:not(:disabled):active {
+		scale: 0.97;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none;
+	}
+}
+
+@keyframes fade-out {
+	to {
+		opacity: 0;
+	}
+}
