@@ -20,24 +20,21 @@ export type Specimen = {
 // Same values as the backend storage_method
 export type StorageMethod = 'suhu_ruangan' | 'refrigerator';
 
-// Same values as the backend test result enums
-export const MTB_OPTIONS = [
-	{ value: 'terdeteksi', label: 'Terdeteksi' },
-	{ value: 'tidak terdeteksi', label: 'Tidak terdeteksi' },
-	{ value: 'tidak valid', label: 'Tidak valid' }
-];
+// Choices as drawn in the design, the backend enums still differ
+const options = (...labels: string[]) =>
+	labels.map((label) => ({ value: label.toLowerCase(), label }));
 
-export const QUANTITY_OPTIONS = [
-	{ value: 'rendah', label: 'Rendah' },
-	{ value: 'sedang', label: 'Sedang' },
-	{ value: 'tinggi', label: 'Tinggi' }
-];
+export const MTB_OPTIONS = options(
+	'Terdeteksi',
+	'Tidak Terdeteksi',
+	'Invalid',
+	'Error',
+	'No Result'
+);
 
-export const RIFAMPICIN_OPTIONS = [
-	{ value: 'terdeteksi', label: 'Terdeteksi' },
-	{ value: 'tidak terdeteksi', label: 'Tidak terdeteksi' },
-	{ value: 'indeterminate', label: 'Indeterminate' }
-];
+export const QUANTITY_OPTIONS = options('Trace', 'Sangat Rendah', 'Rendah', 'Sedang', 'Tinggi');
+
+export const RIFAMPICIN_OPTIONS = options('Sensitif', 'Resisten', 'Indeterminate');
 
 export const RESULT_FILE = { types: ['application/pdf', 'image/png', 'image/jpeg'], maxMb: 5 };
 
