@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { ArrowLeft } from '@lucide/svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { fade, slide } from 'svelte/transition';
+	import { fade } from 'svelte/transition';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import Button from '#lib/components/Button.svelte';
@@ -59,21 +59,13 @@
 		{/key}
 	</div>
 
-	{#if form && 'saved' in form}
-		<p
-			role="status"
-			in:slide={{ duration }}
-			class="mb-4 rounded-field bg-primary-soft p-3 text-sm font-semibold text-primary"
-		>
-			Hasil pemeriksaan tersimpan.
-		</p>
-	{/if}
-
 	{#if data.specimen.status === 'diuji'}
 		<ResultForm
 			patientCode={data.specimen.patientCode}
 			supervisors={data.supervisors}
 			defaults={data.examDefaults}
+			today={data.today}
+			saved={data.saved}
 			message={form && 'message' in form ? form.message : undefined}
 		/>
 	{:else}

@@ -1,0 +1,173 @@
+<script lang="ts">
+	import { ArrowLeft, Sparkles, X } from '@lucide/svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { fly } from 'svelte/transition';
+	import { enhance } from '$app/forms';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import Button from '#lib/components/Button.svelte';
+	import { CATEGORIES, MTB_OPTIONS, QUANTITY_OPTIONS, RIFAMPICIN_OPTIONS } from '#lib/specimens.ts';
+	import type { PageProps } from './$types';
+
+	let { data, form }: PageProps = $props();
+
+	let pending = $state(false);
+	let toast = $state(false);
+
+	const duration = $derived(prefersReducedMotion.current ? 0 : 250);
+	const sent = $derived(Boolean(data.result.approvedAt));
+
+	function edit() {
+		const detail = resolve('/(app)/sampel/[patient]/[category]', {
+			patient: data.specimen.patientCode,
+			category: data.specimen.category
+		});
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above
+		void goto(`${detail}?sunting`);
+	}
+
+	const timeZone = 'Asia/Jakarta';
+	const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone });
+	const time = new Intl.DateTimeFormat('en-GB', { timeStyle: 'short', timeZone });
+	const clock = (value: number) => time.format(value).replace(':', ' : ');
+	const labelOf = (options: { value: string; label: string }[], value?: string) =>
+		options.find((option) => option.value === value)?.label ?? '-';
+
+	// The result is shown exactly as entered, without any conclusion about the disease
+	const mtb = $derived(labelOf(MTB_OPTIONS, data.result.mtb));
+
+	// The last value tells whether the field shares its row
+	const fields = $derived<[string, string, boolean?][]>([
+		['ID Pasien', data.specimen.patientCode, true],
+		['Nama Pasien', data.patient?.name ?? '-', true],
+		['Usia Pasien', data.patient ? `${data.patient.age} tahun` : '-', true],
+		['Metode Uji', data.specimen.testMethod, true],
+		['Kategori Sampel', CATEGORIES.find((item) => item.value === data.specimen.category)!.label],
+		['Tanggal Pengambilan Sampel', date.format(data.specimen.collectedAt)],
+		['Waktu Pengambilan Sampel', clock(data.specimen.collectedAt)],
+		['Faskes Asal', data.specimen.originFacility],
+		['Faskes Pemeriksa', data.specimen.examiningFacility],
+		['Tanggal Pemeriksaan Sampel', date.format(data.result.examinedAt)],
+		['Waktu Pemeriksaan Sampel', clock(data.result.examinedAt)],
+		['Mycobacterium Tuberculosis', mtb],
+		...(data.result.mtb === 'terdeteksi'
+			? ([
+					['Kuantitas', labelOf(QUANTITY_OPTIONS, data.result.quantity)],
+					['Resistensi Rifampisin', labelOf(RIFAMPICIN_OPTIONS, data.result.rifampicin)]
+				] as [string, string][])
+			: []),
+		['Hasil Alat', data.result.fileName ?? 'Tidak ada file'],
+		['Penanggungjawab Lab', data.result.supervisor]
+	]);
+</script>
+
+<svelte:head><title>Draf Hasil Pemeriksaan · Sigap-TB</title></svelte:head>
+
+<div class="relative mx-auto max-w-md">
+	<header class="relative flex h-11 items-center justify-center">
+		<a
+			href={resolve('/(app)/sampel')}
+			aria-label="Kembali"
+			class="absolute left-0 flex size-11 items-center justify-center text-primary"
+		>
+			<ArrowLeft size={22} />
+		</a>
+		<h1 class="text-xl font-semibold">Draf Hasil Pemeriksaan</h1>
+	</header>
+
+	<span
+		class="mt-2 mb-5 inline-flex items-center gap-1.5 rounded-full bg-[#e8edff] px-3 py-1 text-xs font-semibold text-[#2f4fb5]"
+	>
+		<Sparkles size={14} /> Disusun agent
+	</span>
+
+	{#if toast}
+		<div
+			role="status"
+			transition:fly={{ y: -12, duration }}
+			class="absolute top-13 right-0 z-10 flex items-center gap-1 rounded-[10px] border border-primary bg-primary-soft pl-3 text-xs text-primary"
+		>
+			Draf laporan berhasil dikirim untuk ditinjau
+			<button
+				type="button"
+				aria-label="Tutup"
+				onclick={() => (toast = false)}
+				class="flex size-10 cursor-pointer items-center justify-center"
+			>
+				<X size={16} />
+			</button>
+		</div>
+	{/if}
+
+	<section class="draft rounded-lg border border-[#eaeaea] bg-[#f6f6f6] p-0.75">
+		<h2 class="px-2.5 py-1.5 text-sm font-semibold">Hasil Pemeriksaan</h2>
+		<div class="rounded-[5px] border border-[#eaeaea] bg-white p-3.5">
+			<div class="mb-4 flex items-center gap-4">
+				<img src={page.data.qr} alt="QR sampel {data.specimen.patientCode}" class="size-20" />
+				<div>
+					<p class="text-lg font-semibold">{data.specimen.patientCode}</p>
+					<p class="text-sm text-primary">MTB: {mtb}</p>
+				</div>
+			</div>
+			<dl class="grid grid-cols-2 gap-x-3 gap-y-3">
+				{#each fields as [label, value, half] (label)}
+					<div class={[!half && 'col-span-2']}>
+						<dt class="text-xs font-semibold text-neutral-500 uppercase">{label}</dt>
+						<dd class="text-sm wrap-break-word">{value}</dd>
+					</div>
+				{/each}
+				<div class="col-span-2">
+					<dt class="text-xs font-semibold text-neutral-500 uppercase">Catatan</dt>
+					<dd class={['text-sm wrap-break-word', !data.result.notes && 'text-neutral-400 italic']}>
+						{data.result.notes ?? 'Tidak ada catatan tambahan'}
+					</dd>
+				</div>
+			</dl>
+		</div>
+	</section>
+
+	{#if form && 'message' in form}
+		<p role="alert" class="mt-3 text-sm text-red-700">{form.message}</p>
+	{/if}
+
+	{#if sent}
+		<Button class="mt-6" onclick={() => goto(resolve('/(app)/[section]', { section: 'beranda' }))}>
+			Kembali ke Beranda
+		</Button>
+	{:else}
+		<form
+			method="POST"
+			action="?/approve"
+			class="mt-6"
+			use:enhance={() => {
+				pending = true;
+				return async ({ result, update }) => {
+					await update();
+					pending = false;
+					toast = result.type === 'success';
+					window.scrollTo({ top: 0, behavior: 'smooth' });
+				};
+			}}
+		>
+			<Button type="submit" disabled={pending}>Sahkan dan Kirim ke Peninjau</Button>
+			<Button
+				type="button"
+				variant="outline"
+				class="mt-3 border-2"
+				disabled={pending}
+				onclick={edit}
+			>
+				Sunting
+			</Button>
+		</form>
+	{/if}
+</div>
+
+<style>
+	@media (prefers-reduced-motion: no-preference) {
+		.draft {
+			animation: rise 0.35s ease-out backwards;
+		}
+	}
+</style>

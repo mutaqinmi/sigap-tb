@@ -7,26 +7,34 @@
 	import Button from '#lib/components/Button.svelte';
 	import FieldSelect from '#lib/components/FieldSelect.svelte';
 	import FilePicker from '#lib/components/FilePicker.svelte';
-	import { MTB_OPTIONS, QUANTITY_OPTIONS, RIFAMPICIN_OPTIONS } from '#lib/specimens.ts';
+	import {
+		MTB_OPTIONS,
+		QUANTITY_OPTIONS,
+		RIFAMPICIN_OPTIONS,
+		type LabResult
+	} from '#lib/specimens.ts';
 
 	type Props = {
 		patientCode: string;
 		supervisors: string[];
 		defaults: { date: string; time: string };
+		today: string;
+		saved?: LabResult;
 		message?: string;
 	};
 
-	let { patientCode, supervisors, defaults, message }: Props = $props();
+	let { patientCode, supervisors, defaults, today, saved, message }: Props = $props();
 
 	const initial = untrack(() => defaults);
+	const previous = untrack(() => saved);
 	let date = $state(initial.date);
 	let time = $state(initial.time);
-	let supervisor = $state('');
-	let mtb = $state('');
-	let quantity = $state('');
-	let rifampicin = $state('');
+	let supervisor = $state(previous?.supervisor ?? '');
+	let mtb = $state(previous?.mtb ?? '');
+	let quantity = $state(previous?.quantity ?? '');
+	let rifampicin = $state(previous?.rifampicin ?? '');
 	let file = $state<File | null>(null);
-	let notes = $state('');
+	let notes = $state(previous?.notes ?? '');
 	let pending = $state(false);
 
 	// Quantity and rifampicin only apply when the bacteria is detected
@@ -47,7 +55,11 @@
 
 	function reset() {
 		({ date, time } = defaults);
-		supervisor = mtb = quantity = rifampicin = notes = '';
+		supervisor = previous?.supervisor ?? '';
+		mtb = previous?.mtb ?? '';
+		quantity = previous?.quantity ?? '';
+		rifampicin = previous?.rifampicin ?? '';
+		notes = previous?.notes ?? '';
 		file = null;
 	}
 
@@ -102,7 +114,7 @@
 						name="date"
 						required
 						bind:value={date}
-						max={defaults.date}
+						max={today}
 						onclick={openPicker}
 						class={overlay}
 					/>
@@ -154,7 +166,14 @@
 				disabled={notDetected}
 				bind:value={rifampicin}
 			/>
-			<FilePicker name="file" bind:file />
+			<div>
+				<FilePicker name="file" bind:file />
+				{#if previous?.fileName && !file}
+					<p class="mt-1 text-xs break-all text-neutral-400 italic">
+						Tersimpan: {previous.fileName}. Unggah file baru untuk mengganti.
+					</p>
+				{/if}
+			</div>
 
 			<label class="block">
 				<span class={label}>Catatan / Keterangan</span>

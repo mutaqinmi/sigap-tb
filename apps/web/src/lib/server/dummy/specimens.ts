@@ -37,7 +37,13 @@ export const DUMMY_SPECIMENS: SpecimenDetail[] = [
 		patientCode: 'P-0711A',
 		category: 'sewaktu',
 		status: 'selesai',
-		collectedAt: minutesAgo(30 * 60)
+		collectedAt: minutesAgo(30 * 60),
+		result: {
+			examinedAt: minutesAgo(26 * 60),
+			supervisor: 'dr. Contoh Dua',
+			mtb: 'tidak terdeteksi',
+			approvedAt: minutesAgo(25 * 60)
+		}
 	},
 	{
 		...facilities,
