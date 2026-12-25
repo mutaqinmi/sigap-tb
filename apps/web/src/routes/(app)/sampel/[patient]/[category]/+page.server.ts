@@ -12,23 +12,38 @@ import {
 } from '#lib/specimens.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ cookies, params }) => {
+export const load: PageServerLoad = ({ cookies, params, url }) => {
 	const specimen = requireSpecimen(cookies, params.patient, params.category);
 	// The design shows this screen only after the eligibility check
 	if (needsCheck(specimen.status)) {
 		redirect(303, resolve('/(app)/sampel/[patient]/[category]/kelayakan', params));
 	}
 
-	// Prefills the exam date and time with the facility's local time
-	const [date, time] = new Intl.DateTimeFormat('sv-SE', {
-		dateStyle: 'short',
-		timeStyle: 'short',
-		timeZone: 'Asia/Jakarta'
-	})
-		.format(Date.now())
-		.split(' ');
+	// Once a result exists this sample is shown as a report, unless the draft is being edited
+	const editing = specimen.status === 'diuji' && url.searchParams.has('sunting');
+	if (specimen.result && !editing) {
+		redirect(303, resolve('/(app)/sampel/[patient]/[category]/draf', params));
+	}
 
-	return { specimen: { ...specimen }, supervisors: LAB_SUPERVISORS, examDefaults: { date, time } };
+	// Date and time in the facility's local time, as the form inputs expect them
+	const local = (value: number) => {
+		const [date, time] = new Intl.DateTimeFormat('sv-SE', {
+			dateStyle: 'short',
+			timeStyle: 'short',
+			timeZone: 'Asia/Jakarta'
+		})
+			.format(value)
+			.split(' ');
+		return { date, time };
+	};
+
+	return {
+		specimen: { ...specimen },
+		supervisors: LAB_SUPERVISORS,
+		today: local(Date.now()).date,
+		examDefaults: local(specimen.result?.examinedAt ?? Date.now()),
+		saved: specimen.result ? { ...specimen.result } : undefined
+	};
 };
 
 function advance(from: SpecimenStatus, to: SpecimenStatus): Actions[string] {
@@ -97,11 +112,12 @@ const save: Actions[string] = async ({ cookies, params, request }) => {
 		mtb,
 		quantity: quantity || undefined,
 		rifampicin: rifampicin || undefined,
-		fileName: attached?.name,
+		// Editing without a new upload keeps the earlier file
+		fileName: attached?.name ?? specimen.result?.fileName,
 		notes: text('notes').slice(0, 300) || undefined
 	};
-	specimen.status = 'selesai';
-	return { saved: true };
+	// The status stays until the draft is signed
+	redirect(303, resolve('/(app)/sampel/[patient]/[category]/draf', params));
 };
 
 export const actions: Actions = {

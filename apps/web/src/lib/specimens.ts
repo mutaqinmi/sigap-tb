@@ -49,6 +49,8 @@ export type LabResult = {
 	rifampicin?: string;
 	fileName?: string;
 	notes?: string;
+	// Set when the laboran signs the draft and sends it to the reviewer
+	approvedAt?: number;
 };
 
 export type SpecimenDetail = Specimen & {
