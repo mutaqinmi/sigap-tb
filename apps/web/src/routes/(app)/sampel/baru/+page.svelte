@@ -231,7 +231,7 @@
 					</fieldset>
 					<label class={caption}>
 						Faskes Asal
-						<input value={ORIGIN} readonly class="{box} mt-1.5 !bg-surface !text-muted" />
+						<input value={ORIGIN} readonly class="{box} mt-1.5 bg-surface! text-muted!" />
 					</label>
 					<div>
 						<p class="{caption} mb-1.5">Faskes Pemeriksa</p>
@@ -258,7 +258,7 @@
 
 		<div class="mt-6 flex gap-3">
 			{#if step > 0}
-				<Button type="button" variant="outline" class="!w-20" onclick={() => (step -= 1)}>
+				<Button type="button" variant="outline" class="w-20!" onclick={() => (step -= 1)}>
 					<ArrowLeft size={18} /><span class="sr-only">Sebelumnya</span>
 				</Button>
 			{/if}
