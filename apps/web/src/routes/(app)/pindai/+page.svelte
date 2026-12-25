@@ -1,168 +1,169 @@
 <script lang="ts">
-	import { ChevronRight, Plus } from '@lucide/svelte';
+	import { ArrowLeft, Camera } from '@lucide/svelte';
+	import { onMount, tick } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
 	import { enhance } from '$app/forms';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import Button from '#lib/components/Button.svelte';
-	import Sheet from '#lib/components/Sheet.svelte';
-	import SpecimenPot from '#lib/components/SpecimenPot.svelte';
-	import { CATEGORIES, needsCheck, statusOf } from '#lib/specimens.ts';
-	import type { PageProps, SubmitFunction } from './$types';
+	import { parseSpecimenQr } from '#lib/qr.ts';
 
-	let { data, form }: PageProps = $props();
+	let video: HTMLVideoElement;
+	let photoInput: HTMLInputElement;
+	let sender: HTMLFormElement;
+	let scanner: import('qr-scanner').default | undefined;
 
-	let sheet = $state(false);
-	let pending = $state(false);
+	let patient = $state('');
+	let category = $state('');
+	let live = $state(false);
+	let busy = false;
+	let message = $state('');
 
 	const duration = $derived(prefersReducedMotion.current ? 0 : 250);
-	const choices = $derived(form && 'choices' in form ? form.choices! : []);
 
-	const submit: SubmitFunction = () => {
-		pending = true;
-		return async ({ result, update }) => {
-			await update({ reset: false });
-			pending = false;
-			sheet = result.type === 'success';
+	onMount(() => {
+		let closed = false;
+
+		const start = async () => {
+			const { default: QrScanner } = await import('qr-scanner');
+			if (closed) return;
+			scanner = new QrScanner(video, (result) => void handle(result.data), {
+				preferredCamera: 'environment',
+				returnDetailedScanResult: true
+			});
+			try {
+				await scanner.start();
+				live = true;
+			} catch {
+				message = 'Kamera tidak bisa dibuka. Tekan tombol kamera untuk memotret QR.';
+			}
+			// The page may have been left while the camera was still starting
+			if (closed) scanner.destroy();
 		};
-	};
+		void start();
 
-	const panel = 'mt-4 rounded-lg border border-[#eaeaea] bg-[#f6f6f6] p-[3px]';
-	const heading = 'px-2.5 py-1.5 text-sm font-semibold';
-	const inner = 'rounded-[5px] border border-[#eaeaea] bg-white p-2.5';
+		return () => {
+			closed = true;
+			scanner?.destroy();
+		};
+	});
+
+	async function handle(text: string) {
+		if (busy) return;
+		const found = parseSpecimenQr(text);
+		if (!found) {
+			message = 'QR ini bukan QR sampel Sigap-TB.';
+			return;
+		}
+		busy = true;
+		message = '';
+		patient = found.patientCode;
+		category = found.category;
+		await tick();
+		sender.requestSubmit();
+	}
+
+	async function readPhoto() {
+		const file = photoInput.files?.[0];
+		if (!file) return;
+		try {
+			const { default: QrScanner } = await import('qr-scanner');
+			const result = await QrScanner.scanImage(file, { returnDetailedScanResult: true });
+			await handle(result.data);
+		} catch {
+			message = 'QR tidak terbaca. Coba foto ulang lebih dekat.';
+		}
+		photoInput.value = '';
+	}
 </script>
 
 <svelte:head><title>Pindai QR Spesimen · Sigap-TB</title></svelte:head>
 
-<div class="mx-auto max-w-md">
-	<h1 class="text-center text-xl font-semibold">Pindai QR Spesimen</h1>
-
-	<div
-		class="rise mt-5 flex flex-col items-center rounded-xl border border-dashed border-primary bg-[#f6fbfd] p-4"
-	>
-		<div class="relative my-7 flex size-28 items-center justify-center">
-			{#each ['top-0 left-0 border-t-4 border-l-4 rounded-tl-2xl', 'top-0 right-0 border-t-4 border-r-4 rounded-tr-2xl', 'bottom-0 left-0 border-b-4 border-l-4 rounded-bl-2xl', 'bottom-0 right-0 border-b-4 border-r-4 rounded-br-2xl'] as corner (corner)}
-				<span class={['absolute size-8 border-primary', corner]}></span>
-			{/each}
-			<SpecimenPot class="size-20" />
-		</div>
-		<Button class="mt-4" onclick={() => goto(resolve('/(app)/pindai/kamera'))}>
-			Pindai QR Code
-		</Button>
+<div class="-mx-5 -my-6 flex h-dvh flex-col md:mx-auto md:max-w-md lg:my-0 lg:h-[80dvh]">
+	<header class="relative flex h-18 shrink-0 items-center justify-center">
 		<a
-			href={resolve('/(app)/sampel/baru')}
-			class="mt-4 flex h-12 w-full items-center justify-center gap-2 rounded-full border-2 border-primary text-sm font-bold text-primary transition hover:bg-primary-soft active:scale-[0.98]"
+			href={resolve('/(app)/[section]', { section: 'beranda' })}
+			aria-label="Kembali"
+			class="absolute left-5 flex size-11 items-center justify-center text-primary"
 		>
-			<Plus size={18} /> Ajukan Sampel Baru
+			<ArrowLeft size={22} />
 		</a>
-	</div>
+		<h1 class="text-xl font-semibold">Pindai QR Spesimen</h1>
+	</header>
 
-	<section class={['rise', panel]}>
-		<h2 class={heading}>Masukkan ID Manual</h2>
-		<div class={inner}>
-			<p class="text-sm text-muted">
-				Masukkan ID pasien secara manual jika QR susah terbaca atau rusak.
-			</p>
-			<form method="POST" action="?/check" use:enhance={submit} class="mt-3">
-				<div
-					class="flex items-center rounded-full border-2 border-[#e8e8e8] p-1 transition-colors focus-within:border-primary"
-				>
-					<input
-						name="patient"
-						aria-label="ID Pasien"
-						placeholder="ID Pasien"
-						autocomplete="off"
-						maxlength="20"
-						class="min-w-0 flex-1 bg-transparent px-3 text-sm uppercase placeholder:normal-case focus:outline-none"
-					/>
-					<button
-						type="submit"
-						disabled={pending}
-						class="h-9 shrink-0 cursor-pointer rounded-full bg-primary px-4 text-sm font-bold text-white transition hover:bg-primary-hover active:scale-95 disabled:opacity-60"
-					>
-						Cek ID
-					</button>
-				</div>
-			</form>
-			{#if form && 'message' in form}
-				<p role="alert" transition:slide={{ duration }} class="pt-2 text-sm text-red-700">
-					{form.message}
-				</p>
-			{/if}
-		</div>
-	</section>
+	<div class="relative min-h-0 flex-1 overflow-hidden bg-black lg:rounded-field">
+		<video bind:this={video} class="size-full object-cover" playsinline muted></video>
 
-	<section class={['rise', panel]}>
-		<h2 class={heading}>Dipindai Hari Ini</h2>
-		<ul class={['grid gap-2', inner]}>
-			{#each data.scans as item (item.id)}
-				{@const status = statusOf(item)}
-				<li>
-					<a
-						href={resolve(
-							needsCheck(item.status)
-								? '/(app)/sampel/[patient]/[category]/kelayakan'
-								: '/(app)/sampel/[patient]/[category]',
-							{ patient: item.patientCode, category: item.category }
-						)}
-						class="flex items-center gap-3 rounded-[10px] border-2 border-[#e8e8e8] p-3 text-sm transition hover:border-primary active:scale-[0.98]"
-					>
-						<span class="flex size-11 items-center justify-center rounded-lg bg-[#f6fbfd]">
-							<SpecimenPot class="size-10" />
-						</span>
-						<span class="flex-1">
-							<span class="block font-medium">{item.patientCode}</span>
-							<span class={['text-xs', status.color]}>{status.label}</span>
-						</span>
-						<ChevronRight size={20} class="text-primary" />
-					</a>
-				</li>
+		<div
+			class="pointer-events-none absolute top-[42%] left-1/2 size-44 -translate-x-1/2 -translate-y-1/2"
+			aria-hidden="true"
+		>
+			{#each ['top-0 left-0 border-t-4 border-l-4 rounded-tl-3xl', 'top-0 right-0 border-t-4 border-r-4 rounded-tr-3xl', 'bottom-0 left-0 border-b-4 border-l-4 rounded-bl-3xl', 'bottom-0 right-0 border-b-4 border-r-4 rounded-br-3xl'] as corner (corner)}
+				<span class={['absolute size-12 border-primary', corner]}></span>
 			{/each}
-		</ul>
-	</section>
+			{#if live}<span class="scan-line absolute inset-x-3 h-0.5 bg-primary"></span>{/if}
+		</div>
+
+		{#if message}
+			<p
+				role="alert"
+				transition:slide={{ duration }}
+				class="absolute inset-x-5 top-5 rounded-field bg-white p-3 text-sm text-red-700"
+			>
+				{message}
+			</p>
+		{/if}
+
+		<button
+			type="button"
+			aria-label="Foto QR"
+			onclick={() => photoInput.click()}
+			class="absolute bottom-10 left-1/2 flex size-15 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border-2 border-white text-white transition active:scale-90"
+		>
+			<Camera size={22} />
+		</button>
+		<input
+			bind:this={photoInput}
+			type="file"
+			accept="image/*"
+			capture="environment"
+			class="hidden"
+			onchange={readPhoto}
+		/>
+	</div>
 </div>
 
-<Sheet bind:open={sheet} label="Pilih sampel">
-	{#if choices.length}
-		<h2 class="text-lg font-bold">Sampel pasien {choices[0].patientCode}</h2>
-		<form method="POST" action="?/open" use:enhance={submit} class="mt-3 grid gap-2">
-			<input type="hidden" name="patient" value={choices[0].patientCode} />
-			{#each choices as item (item.id)}
-				<button
-					type="submit"
-					name="category"
-					value={item.category}
-					class="flex cursor-pointer items-center gap-3 rounded-field border border-line p-3 text-left text-sm transition hover:border-primary hover:bg-primary-soft active:scale-[0.98]"
-				>
-					<span class="flex-1">
-						<span class="block font-bold">
-							{CATEGORIES.find((category) => category.value === item.category)?.label}
-						</span>
-						<span class={statusOf(item).color}>{statusOf(item).label}</span>
-					</span>
-					<ChevronRight size={20} class="text-primary" />
-				</button>
-			{/each}
-		</form>
-	{/if}
-	<Button type="button" variant="outline" class="mt-4" onclick={() => (sheet = false)}>
-		Batal
-	</Button>
-</Sheet>
+<form
+	bind:this={sender}
+	method="POST"
+	use:enhance={() =>
+		async ({ result, update }) => {
+			if (result.type === 'redirect') return update();
+			message = 'Sampel tidak ditemukan.';
+			// Waits a moment so the same QR is not sent again right away
+			setTimeout(() => (busy = false), 2000);
+		}}
+>
+	<input type="hidden" name="patient" value={patient} />
+	<input type="hidden" name="category" value={category} />
+</form>
 
 <style>
+	.scan-line {
+		top: 50%;
+	}
+
 	@media (prefers-reduced-motion: no-preference) {
-		.rise {
-			animation: rise 0.35s ease-out backwards;
+		.scan-line {
+			animation: sweep 2s ease-in-out infinite alternate;
 		}
+	}
 
-		section.rise:nth-of-type(1) {
-			animation-delay: 0.06s;
+	@keyframes sweep {
+		from {
+			top: 10%;
 		}
-
-		section.rise:nth-of-type(2) {
-			animation-delay: 0.12s;
+		to {
+			top: 90%;
 		}
 	}
 </style>

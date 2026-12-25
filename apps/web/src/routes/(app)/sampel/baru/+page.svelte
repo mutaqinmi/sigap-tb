@@ -1,10 +1,13 @@
 <script lang="ts">
-	import { tick } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { ArrowLeft, Check, ChevronRight, Snowflake, Thermometer } from '@lucide/svelte';
+	import { applyAction, deserialize } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { slide } from 'svelte/transition';
 	import Button from '#lib/components/Button.svelte';
+	import DateField from '#lib/components/DateField.svelte';
+	import ExperienceQuestions from '#lib/components/ExperienceQuestions.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
 	import { CATEGORIES } from '#lib/specimens.ts';
 	import type { PageProps } from './$types';
@@ -43,6 +46,23 @@
 	let category = $state('');
 	let categoryOpen = $state(false);
 
+	let experience = $state({ tb_history: '', tb_last: '', complaint: '' });
+	let birthDate = $state('');
+	let date = $state(untrack(() => data.today));
+	let time = $state(untrack(() => data.now));
+	let filled = '';
+	let pending = $state(false);
+	let message = $state('');
+
+	// Uses what the patient already answered, the officer only verifies it
+	function prefill() {
+		const patient = form.querySelector<HTMLInputElement>('[name=patient_code]')!.value;
+		const code = patient.trim().toUpperCase();
+		if (code === filled) return;
+		filled = code;
+		experience = { tb_history: '', tb_last: '', complaint: '', ...data.screening[code] };
+	}
+
 	const categoryLabel = $derived(CATEGORIES.find((item) => item.value === category)?.label);
 
 	async function next(event: SubmitEvent) {
@@ -56,13 +76,26 @@
 			`[data-step="${step}"] :is(input, select, textarea)`
 		);
 		if (![...fields].every((field) => field.reportValidity())) return;
+		if (step === 0) prefill();
 		if (step < 2) step += 1;
 		else if (!facility) sheet = true;
 		else {
-			// Nothing is saved yet, the next page is built from the URL only
-			const patient = form.querySelector<HTMLInputElement>('[name=patient_code]')!.value.trim();
-			await goto(resolve('/(app)/sampel/[patient]/[category]/qr', { patient, category }));
+			await register();
 		}
+	}
+
+	async function register() {
+		pending = true;
+		const response = await fetch('?/register', {
+			method: 'POST',
+			body: new FormData(form),
+			headers: { 'x-sveltekit-action': 'true' }
+		});
+		const result = deserialize(await response.text());
+		const detail = result.type === 'failure' ? result.data?.message : '';
+		message = typeof detail === 'string' ? detail : '';
+		pending = false;
+		if (result.type !== 'failure') await applyAction(result);
 	}
 
 	function choose() {
@@ -148,7 +181,14 @@
 					{@render field('ID Pasien', 'patient_code')}
 					{@render field('Nama Pasien', 'name')}
 					{@render radios('sex', 'Jenis Kelamin', ['Laki-laki', 'Perempuan'])}
-					{@render field('Tanggal Lahir', 'birth_date', 'date')}
+					<DateField
+						label="Tanggal Lahir"
+						name="birth_date"
+						type="date"
+						max={data.today}
+						placeholder="DD / MM / YYYY"
+						bind:value={birthDate}
+					/>
 					{@render field('No HP', 'phone', 'tel', '+62')}
 				</div>
 
@@ -159,6 +199,7 @@
 				</div>
 
 				<div data-step="2" hidden={step !== 2} class="step grid gap-4">
+					<input type="hidden" name="facility" value={facility} />
 					<fieldset>
 						<legend class="{caption} mb-1.5">Metode Uji</legend>
 						<div class="grid grid-cols-2 gap-2">
@@ -209,8 +250,21 @@
 							{/each}
 						</div>
 					</fieldset>
-					{@render field('Tanggal Pengambilan Sampel', 'date', 'date')}
-					{@render field('Waktu Pengambilan Sampel', 'time', 'time')}
+					<DateField
+						label="Tanggal Pengambilan Sampel"
+						name="date"
+						type="date"
+						max={data.today}
+						placeholder="Pilih tanggal"
+						bind:value={date}
+					/>
+					<DateField
+						label="Waktu Pengambilan Sampel"
+						name="time"
+						type="time"
+						placeholder="Pilih waktu"
+						bind:value={time}
+					/>
 					<fieldset class="grid gap-2">
 						<legend class="{caption} mb-1.5">Disimpan di</legend>
 						{#each STORAGE as item (item.value)}
@@ -262,13 +316,31 @@
 			</div>
 		</div>
 
+		<div
+			data-step="1"
+			hidden={step !== 1}
+			class="step mt-5 rounded-field border border-line bg-surface p-1"
+		>
+			<h2 class="px-2 py-2 text-sm font-bold">Isi Sesuai Pengalaman Anda</h2>
+			<div class="grid gap-4 rounded-field border border-line bg-white p-3">
+				<ExperienceQuestions bind:answers={experience} />
+			</div>
+		</div>
+
+		{#if message}
+			<p role="alert" transition:slide class="pt-3 text-sm text-red-700">{message}</p>
+		{/if}
+
 		<div class="mt-6 flex gap-3">
-			{#if step > 0}
-				<Button type="button" variant="outline" class="w-20!" onclick={() => (step -= 1)}>
-					<ArrowLeft size={18} /><span class="sr-only">Sebelumnya</span>
-				</Button>
-			{/if}
-			<Button type="submit">{step < 2 ? 'Selanjutnya' : 'Buat QR Code'}</Button>
+			<Button
+				type="button"
+				variant="outline"
+				class="w-20! border-2"
+				onclick={() => (step ? (step -= 1) : goto(resolve('/(app)/sampel')))}
+			>
+				<ArrowLeft size={18} /><span class="sr-only">Sebelumnya</span>
+			</Button>
+			<Button type="submit" disabled={pending}>{step < 2 ? 'Selanjutnya' : 'Buat QR Code'}</Button>
 		</div>
 	</form>
 </div>

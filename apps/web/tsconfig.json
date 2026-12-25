@@ -10,5 +10,8 @@
 		"prettier.config.js",
 		"eslint.config.js",
 		"drizzle.config.ts"
+	],
+	"exclude": [
+		"src/routes/(app)/pindai/kamera/+page.svelte"
 	]
 }

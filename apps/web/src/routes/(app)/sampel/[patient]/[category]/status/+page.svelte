@@ -20,12 +20,21 @@
 	};
 
 	const reached = $derived(REACHED[data.status]);
-	const steps = [
-		['Pot Spesimen Dikirim', 'Perjalanan ke faskes pemeriksa'],
-		['Pot Spesimen Diterima', 'QR dipindai di faskes pemeriksa'],
+	const steps = $derived([
+		['Pot Spesimen Dikirim', `Perjalanan ke ${data.examiningFacility}`],
+		['Pot Spesimen Diterima', `QR dipindai di ${data.examiningFacility}`],
 		['Pot Spesimen Diperiksa', 'Uji spesimen sedang berjalan'],
 		['Hasil Lab Keluar', 'Hasil analisis telah dikirim ke faskes asal']
-	];
+	]);
+
+	const stamp = new Intl.DateTimeFormat('id-ID', {
+		day: 'numeric',
+		month: 'long',
+		year: 'numeric',
+		hour: '2-digit',
+		minute: '2-digit',
+		timeZone: 'Asia/Jakarta'
+	});
 </script>
 
 <svelte:head><title>Status Sampel · Sigap-TB</title></svelte:head>
@@ -71,6 +80,11 @@
 							index < reached ? 'border-primary bg-white' : 'border-line bg-line'
 						]}
 					></span>
+					{#if index < reached && data.moments[index]}
+						<span class="block text-xs text-muted">
+							{stamp.format(data.moments[index]).replace(' pukul ', ', ').replace('.', ':')}
+						</span>
+					{/if}
 					<span class="block font-bold text-primary">{title}</span>
 					<span class="text-sm text-muted">{note}</span>
 				</li>

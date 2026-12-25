@@ -20,24 +20,21 @@ export type Specimen = {
 // Same values as the backend storage_method
 export type StorageMethod = 'suhu_ruangan' | 'refrigerator';
 
-// Same values as the backend test result enums
-export const MTB_OPTIONS = [
-	{ value: 'terdeteksi', label: 'Terdeteksi' },
-	{ value: 'tidak terdeteksi', label: 'Tidak terdeteksi' },
-	{ value: 'tidak valid', label: 'Tidak valid' }
-];
+// Choices as drawn in the design, the backend enums still differ
+const options = (...labels: string[]) =>
+	labels.map((label) => ({ value: label.toLowerCase(), label }));
 
-export const QUANTITY_OPTIONS = [
-	{ value: 'rendah', label: 'Rendah' },
-	{ value: 'sedang', label: 'Sedang' },
-	{ value: 'tinggi', label: 'Tinggi' }
-];
+export const MTB_OPTIONS = options(
+	'Terdeteksi',
+	'Tidak Terdeteksi',
+	'Invalid',
+	'Error',
+	'No Result'
+);
 
-export const RIFAMPICIN_OPTIONS = [
-	{ value: 'terdeteksi', label: 'Terdeteksi' },
-	{ value: 'tidak terdeteksi', label: 'Tidak terdeteksi' },
-	{ value: 'indeterminate', label: 'Indeterminate' }
-];
+export const QUANTITY_OPTIONS = options('Trace', 'Sangat Rendah', 'Rendah', 'Sedang', 'Tinggi');
+
+export const RIFAMPICIN_OPTIONS = options('Sensitif', 'Resisten', 'Indeterminate');
 
 export const RESULT_FILE = { types: ['application/pdf', 'image/png', 'image/jpeg'], maxMb: 5 };
 
@@ -62,6 +59,9 @@ export type SpecimenDetail = Specimen & {
 	notes?: string;
 	rejectionReason?: string;
 	result?: LabResult;
+	// Moments shown on the status timeline
+	receivedAt?: number;
+	startedAt?: number;
 };
 
 export const STORAGE: Record<StorageMethod, { label: string; hours: number }> = {
@@ -83,11 +83,6 @@ export const ELIGIBILITY_CHECKS = [
 export const needsCheck = (status: SpecimenStatus) =>
 	status === 'dikumpulkan' || status === 'dalam_perjalanan' || status === 'diterima';
 
-export type PatientSpecimens = {
-	patientCode: string;
-	samples: Partial<Record<SpecimenCategory, Specimen>>;
-};
-
 export const CATEGORIES: { value: SpecimenCategory; label: string }[] = [
 	{ value: 'pagi', label: 'Sampel Pagi' },
 	{ value: 'sewaktu', label: 'Sampel Sewaktu' }
@@ -106,16 +101,4 @@ const STATUS: Record<SpecimenStatus, { label: string; color: string }> = {
 	selesai: { label: 'Hasil Keluar', color: 'text-primary' }
 };
 
-export const statusOf = (specimen?: Specimen) =>
-	specimen ? STATUS[specimen.status] : { label: 'Belum diambil', color: 'text-muted' };
-
-// The API returns one row per specimen, the list shows one card per patient
-export function groupByPatient(specimens: Specimen[]): PatientSpecimens[] {
-	const patients: Record<string, PatientSpecimens> = {};
-	for (const specimen of specimens) {
-		const { patientCode, category } = specimen;
-		patients[patientCode] ??= { patientCode, samples: {} };
-		patients[patientCode].samples[category] = specimen;
-	}
-	return Object.values(patients);
-}
+export const statusOf = (specimen: Specimen) => STATUS[specimen.status];

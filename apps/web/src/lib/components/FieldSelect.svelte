@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { ChevronDown } from '@lucide/svelte';
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { slide } from 'svelte/transition';
 
 	type Props = {
 		name: string;
@@ -20,31 +22,80 @@
 		hint,
 		disabled = false
 	}: Props = $props();
+
+	let open = $state(false);
+	let root: HTMLDivElement;
+	let trigger: HTMLButtonElement;
+
+	const duration = $derived(prefersReducedMotion.current ? 0 : 200);
+	const selected = $derived(options.find((option) => option.value === value));
+
+	function choose(next: string) {
+		value = next;
+		open = false;
+		trigger.focus();
+	}
+
+	function escape(event: KeyboardEvent) {
+		if (event.key === 'Escape') open = false;
+	}
+
+	function outside(event: Event) {
+		if (open && !root.contains(event.target as Node)) open = false;
+	}
 </script>
 
-<label class="block">
+<svelte:window onclick={outside} onkeydown={escape} />
+
+<div bind:this={root}>
 	<span class="text-xs font-semibold text-neutral-500 uppercase">{label}</span>
-	<span class="relative mt-1.5 block">
-		<select
-			{name}
-			bind:value
-			{disabled}
-			required={!disabled}
-			class={[
-				'h-11.5 w-full cursor-pointer appearance-none rounded-[10px] border-2 border-[#e8e8e8] bg-white pr-10 pl-3.5 text-sm transition-colors focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-[#f2f2f2] disabled:text-neutral-400',
-				// The long placeholder is greyed like in the design
-				value === '' && placeholder !== 'Pilih' && 'text-neutral-500'
-			]}
-		>
-			<option value="" disabled>{placeholder}</option>
-			{#each options as option (option.value)}
-				<option value={option.value}>{option.label}</option>
-			{/each}
-		</select>
+	<input type="hidden" {name} value={disabled ? '' : value} />
+	<button
+		bind:this={trigger}
+		type="button"
+		data-field={name}
+		{disabled}
+		aria-label="{label}: {selected?.label ?? placeholder}"
+		aria-expanded={open}
+		onclick={() => (open = !open)}
+		class="mt-1.5 flex h-[46px] w-full cursor-pointer items-center justify-between rounded-[10px] border-2 border-[#e8e8e8] bg-white px-3.5 text-left text-sm transition-colors focus-visible:border-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-[#f2f2f2] disabled:text-neutral-400"
+	>
+		<span class={[!selected && placeholder !== 'Pilih' && 'text-neutral-500']}>
+			{selected?.label ?? placeholder}
+		</span>
 		<ChevronDown
 			size={20}
-			class="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-neutral-400"
+			class={['shrink-0 text-neutral-400 transition-transform', open && 'rotate-180']}
 		/>
-	</span>
+	</button>
+
+	{#if open && !disabled}
+		<div
+			transition:slide={{ duration }}
+			class="mt-1 overflow-hidden rounded-[10px] border-2 border-[#e8e8e8] bg-white shadow-md"
+		>
+			<p class="px-3.5 py-2.5 text-sm">Pilih</p>
+			{#each options as option (option.value)}
+				<button
+					type="button"
+					aria-pressed={option.value === value}
+					onclick={() => choose(option.value)}
+					class={[
+						'flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 px-3.5 text-left text-sm hover:bg-primary-soft',
+						option.value === value && 'bg-surface'
+					]}
+				>
+					{option.label}
+					<span
+						class={[
+							'size-4 shrink-0 rounded-full border transition-all',
+							option.value === value ? 'border-4 border-primary' : 'border-neutral-200'
+						]}
+					></span>
+				</button>
+			{/each}
+		</div>
+	{/if}
+
 	{#if hint}<span class="mt-1 block text-xs text-neutral-400 italic">{hint}</span>{/if}
-</label>
+</div>
