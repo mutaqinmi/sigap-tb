@@ -80,7 +80,7 @@
 		};
 	}}
 >
-	<section class="rounded-lg border border-[#eaeaea] bg-[#f6f6f6] p-[3px]">
+	<section class="rounded-lg border border-[#eaeaea] bg-[#f6f6f6] p-0.75">
 		<h2 class="px-2.5 py-1.5 text-sm font-semibold">Input Hasil Pemeriksaan</h2>
 		<div class="grid gap-4 rounded-[5px] border border-[#eaeaea] bg-white p-2.5">
 			<label class="block">
@@ -88,7 +88,7 @@
 				<input
 					value={patientCode}
 					disabled
-					class="mt-1.5 h-[46px] w-full rounded-[10px] border-2 border-[#e8e8e8] bg-[#f2f2f2] px-3.5 text-sm text-neutral-400"
+					class="mt-1.5 h-11.5 w-full rounded-[10px] border-2 border-[#e8e8e8] bg-[#f2f2f2] px-3.5 text-sm text-neutral-400"
 				/>
 			</label>
 
