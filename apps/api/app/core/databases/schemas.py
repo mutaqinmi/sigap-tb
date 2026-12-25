@@ -23,7 +23,7 @@ class UserLogin(BaseModel):
     password: str
 
 
-class USerResponse(BaseModel):
+class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
 

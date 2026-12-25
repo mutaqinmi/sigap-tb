@@ -5,6 +5,8 @@ build/
 dist/
 wheels/
 *.egg-info
+.~lock.api-endpoints.xlsx#
+api-endpoints.xlsx
 
 # Virtual environments
 .venv
