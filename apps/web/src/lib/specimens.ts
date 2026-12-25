@@ -20,6 +20,37 @@ export type Specimen = {
 // Same values as the backend storage_method
 export type StorageMethod = 'suhu_ruangan' | 'refrigerator';
 
+// Same values as the backend test result enums
+export const MTB_OPTIONS = [
+	{ value: 'terdeteksi', label: 'Terdeteksi' },
+	{ value: 'tidak terdeteksi', label: 'Tidak terdeteksi' },
+	{ value: 'tidak valid', label: 'Tidak valid' }
+];
+
+export const QUANTITY_OPTIONS = [
+	{ value: 'rendah', label: 'Rendah' },
+	{ value: 'sedang', label: 'Sedang' },
+	{ value: 'tinggi', label: 'Tinggi' }
+];
+
+export const RIFAMPICIN_OPTIONS = [
+	{ value: 'terdeteksi', label: 'Terdeteksi' },
+	{ value: 'tidak terdeteksi', label: 'Tidak terdeteksi' },
+	{ value: 'indeterminate', label: 'Indeterminate' }
+];
+
+export const RESULT_FILE = { types: ['application/pdf', 'image/png', 'image/jpeg'], maxMb: 5 };
+
+export type LabResult = {
+	examinedAt: number;
+	supervisor: string;
+	mtb: string;
+	quantity?: string;
+	rifampicin?: string;
+	fileName?: string;
+	notes?: string;
+};
+
 export type SpecimenDetail = Specimen & {
 	testMethod: 'TCM' | 'Mikroskopis';
 	collectedAt: number;
@@ -28,6 +59,7 @@ export type SpecimenDetail = Specimen & {
 	examiningFacility: string;
 	notes?: string;
 	rejectionReason?: string;
+	result?: LabResult;
 };
 
 export const STORAGE: Record<StorageMethod, { label: string; hours: number }> = {

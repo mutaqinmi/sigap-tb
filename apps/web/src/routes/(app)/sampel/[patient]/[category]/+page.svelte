@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { ArrowLeft } from '@lucide/svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
-	import { fade } from 'svelte/transition';
+	import { fade, slide } from 'svelte/transition';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import Button from '#lib/components/Button.svelte';
+	import ResultForm from '#lib/components/ResultForm.svelte';
 	import SampleSummary from '#lib/components/SampleSummary.svelte';
 	import type { SpecimenStatus } from '#lib/specimens.ts';
 	import type { PageProps } from './$types';
@@ -58,9 +59,28 @@
 		{/key}
 	</div>
 
-	<SampleSummary specimen={data.specimen} />
+	{#if form && 'saved' in form}
+		<p
+			role="status"
+			in:slide={{ duration }}
+			class="mb-4 rounded-field bg-primary-soft p-3 text-sm font-semibold text-primary"
+		>
+			Hasil pemeriksaan tersimpan.
+		</p>
+	{/if}
 
-	{#if form?.message}
+	{#if data.specimen.status === 'diuji'}
+		<ResultForm
+			patientCode={data.specimen.patientCode}
+			supervisors={data.supervisors}
+			defaults={data.examDefaults}
+			message={form && 'message' in form ? form.message : undefined}
+		/>
+	{:else}
+		<SampleSummary specimen={data.specimen} />
+	{/if}
+
+	{#if data.specimen.status !== 'diuji' && form && 'message' in form}
 		<p role="alert" class="mt-4 text-sm text-red-700">{form.message}</p>
 	{/if}
 
