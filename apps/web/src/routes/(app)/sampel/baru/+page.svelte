@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { ArrowLeft, Check, ChevronRight, Snowflake, Thermometer } from '@lucide/svelte';
+	import { applyAction, deserialize } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { slide } from 'svelte/transition';
@@ -50,6 +51,8 @@
 	let date = $state(untrack(() => data.today));
 	let time = $state(untrack(() => data.now));
 	let filled = '';
+	let pending = $state(false);
+	let message = $state('');
 
 	// Uses what the patient already answered, the officer only verifies it
 	function prefill() {
@@ -77,10 +80,22 @@
 		if (step < 2) step += 1;
 		else if (!facility) sheet = true;
 		else {
-			// Nothing is saved yet, the next page is built from the URL only
-			const patient = form.querySelector<HTMLInputElement>('[name=patient_code]')!.value.trim();
-			await goto(resolve('/(app)/sampel/[patient]/[category]/qr', { patient, category }));
+			await register();
 		}
+	}
+
+	async function register() {
+		pending = true;
+		const response = await fetch('?/register', {
+			method: 'POST',
+			body: new FormData(form),
+			headers: { 'x-sveltekit-action': 'true' }
+		});
+		const result = deserialize(await response.text());
+		const detail = result.type === 'failure' ? result.data?.message : '';
+		message = typeof detail === 'string' ? detail : '';
+		pending = false;
+		if (result.type !== 'failure') await applyAction(result);
 	}
 
 	function choose() {
@@ -184,6 +199,7 @@
 				</div>
 
 				<div data-step="2" hidden={step !== 2} class="step grid gap-4">
+					<input type="hidden" name="facility" value={facility} />
 					<fieldset>
 						<legend class="{caption} mb-1.5">Metode Uji</legend>
 						<div class="grid grid-cols-2 gap-2">
@@ -311,6 +327,10 @@
 			</div>
 		</div>
 
+		{#if message}
+			<p role="alert" transition:slide class="pt-3 text-sm text-red-700">{message}</p>
+		{/if}
+
 		<div class="mt-6 flex gap-3">
 			<Button
 				type="button"
@@ -320,7 +340,7 @@
 			>
 				<ArrowLeft size={18} /><span class="sr-only">Sebelumnya</span>
 			</Button>
-			<Button type="submit">{step < 2 ? 'Selanjutnya' : 'Buat QR Code'}</Button>
+			<Button type="submit" disabled={pending}>{step < 2 ? 'Selanjutnya' : 'Buat QR Code'}</Button>
 		</div>
 	</form>
 </div>

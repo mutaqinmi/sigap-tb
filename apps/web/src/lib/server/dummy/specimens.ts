@@ -98,3 +98,12 @@ export function requireSpecimen(cookies: Cookies, patient: string, category: str
 	}
 	return specimen;
 }
+
+// A rejected sample is replaced by the new one, any other existing sample is kept
+export function addSpecimen(specimen: Omit<SpecimenDetail, 'id' | 'status'>) {
+	const existing = findSpecimen(specimen.patientCode, specimen.category);
+	if (existing && existing.status !== 'tidak_layak') return false;
+	if (existing) DUMMY_SPECIMENS.splice(DUMMY_SPECIMENS.indexOf(existing), 1);
+	DUMMY_SPECIMENS.unshift({ ...specimen, id: crypto.randomUUID(), status: 'dikumpulkan' });
+	return true;
+}
