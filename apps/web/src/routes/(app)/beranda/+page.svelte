@@ -8,8 +8,9 @@
 	import Card from '#lib/components/Card.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
+	import SpecimenCard from '#lib/components/SpecimenCard.svelte';
 	import SpecimenPot from '#lib/components/SpecimenPot.svelte';
-	import { CATEGORIES, needsCheck, statusOf } from '#lib/specimens.ts';
+	import { CATEGORIES, statusOf } from '#lib/specimens.ts';
 	import type { PageProps, SubmitFunction } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -97,26 +98,8 @@
 			<h2 class={heading}>Dipindai Hari Ini</h2>
 			<ul class={['grid gap-2', inner]}>
 				{#each data.scans as item (item.id)}
-					{@const status = statusOf(item)}
 					<li>
-						<a
-							href={resolve(
-								needsCheck(item.status)
-									? '/(app)/sampel/[patient]/[category]/kelayakan'
-									: '/(app)/sampel/[patient]/[category]',
-								{ patient: item.patientCode, category: item.category }
-							)}
-							class="flex items-center gap-3 rounded-[10px] border-2 border-[#e8e8e8] p-3 text-sm transition hover:border-primary active:scale-[0.98]"
-						>
-							<span class="flex size-11 items-center justify-center rounded-lg bg-[#f6fbfd]">
-								<SpecimenPot class="size-10" />
-							</span>
-							<span class="flex-1">
-								<span class="block font-medium">{item.patientCode}</span>
-								<span class={['text-xs', status.color]}>{status.label}</span>
-							</span>
-							<ChevronRight size={20} class="text-primary" />
-						</a>
+						<SpecimenCard specimen={item} />
 					</li>
 				{/each}
 			</ul>
