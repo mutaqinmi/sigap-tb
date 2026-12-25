@@ -8,7 +8,10 @@
 
 	// Cross-fade between pages where the browser supports view transitions
 	onNavigate((navigation) => {
-		if (!document.startViewTransition) return;
+		// Switching a tab only changes the query, so the whole page should not fade
+		const tabSwitch =
+			navigation.type === 'link' && navigation.from?.url.pathname === navigation.to?.url.pathname;
+		if (!document.startViewTransition || tabSwitch) return;
 		return new Promise((resolve) => {
 			document.startViewTransition(async () => {
 				resolve();
