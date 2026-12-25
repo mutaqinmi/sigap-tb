@@ -59,6 +59,9 @@ export type SpecimenDetail = Specimen & {
 	notes?: string;
 	rejectionReason?: string;
 	result?: LabResult;
+	// Moments shown on the status timeline
+	receivedAt?: number;
+	startedAt?: number;
 };
 
 export const STORAGE: Record<StorageMethod, { label: string; hours: number }> = {

@@ -28,6 +28,7 @@ export const actions: Actions = {
 		}
 
 		specimen.status = 'layak';
+		specimen.receivedAt ??= Date.now();
 		redirect(303, resolve('/(app)/sampel/[patient]/[category]', params));
 	},
 
@@ -40,6 +41,7 @@ export const actions: Actions = {
 		if (!reason) return fail(400, { reasonMessage: 'Alasan wajib diisi.' });
 
 		specimen.status = 'tidak_layak';
+		specimen.receivedAt ??= Date.now();
 		specimen.rejectionReason = reason;
 		redirect(303, resolve('/(app)/sampel'));
 	}

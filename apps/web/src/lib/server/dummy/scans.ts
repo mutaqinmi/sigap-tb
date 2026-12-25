@@ -18,6 +18,7 @@ export function recordScan(specimen: SpecimenDetail) {
 	// Scanning a sample at the examining facility means it has arrived
 	if (specimen.status === 'dikumpulkan' || specimen.status === 'dalam_perjalanan') {
 		specimen.status = 'diterima';
+		specimen.receivedAt = Date.now();
 	}
 
 	const index = scanned.findIndex(

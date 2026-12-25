@@ -53,6 +53,7 @@ function advance(from: SpecimenStatus, to: SpecimenStatus): Actions[string] {
 			return fail(409, { message: 'Status sampel sudah berubah. Muat ulang halaman.' });
 		}
 		specimen.status = to;
+		if (to === 'proses_uji') specimen.startedAt = Date.now();
 	};
 }
 
