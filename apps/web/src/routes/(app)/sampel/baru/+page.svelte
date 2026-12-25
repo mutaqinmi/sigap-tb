@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { tick } from 'svelte';
 	import { ArrowLeft, Check, ChevronRight, Snowflake, Thermometer } from '@lucide/svelte';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { slide } from 'svelte/transition';
 	import Button from '#lib/components/Button.svelte';
@@ -32,7 +33,6 @@
 		'flex cursor-pointer items-center gap-3 rounded-field border border-line p-3.5 text-sm has-checked:border-primary has-checked:bg-primary-soft';
 
 	let step = $state(0);
-	let done = $state(false);
 	let facility = $state('');
 	let form: HTMLFormElement;
 	let sheet = $state(false);
@@ -55,8 +55,12 @@
 		);
 		if (![...fields].every((field) => field.reportValidity())) return;
 		if (step < 2) step += 1;
-		else if (facility) done = true;
-		else sheet = true;
+		else if (!facility) sheet = true;
+		else {
+			// Nothing is saved yet, the next page is built from the URL only
+			const patient = form.querySelector<HTMLInputElement>('[name=patient_code]')!.value.trim();
+			await goto(resolve('/(app)/sampel/[patient]/[category]/qr', { patient, category }));
+		}
 	}
 
 	function choose() {
@@ -102,13 +106,7 @@
 		<h1 class="text-lg font-bold">Sampel baru</h1>
 	</header>
 
-	{#if done}
-		<p role="status" class="mt-6 rounded-card bg-primary-soft p-4 text-sm">
-			Data contoh lengkap. Belum disimpan ke server, halaman QR menyusul.
-		</p>
-	{/if}
-
-	<ol class="mt-4 grid grid-cols-3 text-center text-xs" hidden={done}>
+	<ol class="mt-4 grid grid-cols-3 text-center text-xs">
 		{#each STEPS as label, index (label)}
 			<li class="relative" aria-current={index === step ? 'step' : undefined}>
 				{#if index > 0}
@@ -138,7 +136,7 @@
 		{/each}
 	</ol>
 
-	<form bind:this={form} onsubmit={next} novalidate class="mt-5" hidden={done}>
+	<form bind:this={form} onsubmit={next} novalidate class="mt-5">
 		<div class="rounded-field border border-line bg-surface p-1">
 			<h2 class="px-2 py-2 text-sm font-bold">
 				Input {['Data Pasien', 'Skrining Pasien', 'Lab Sampel'][step]}
