@@ -24,6 +24,7 @@ from .enums import (
     ReportStatus,
     RifampicinResistance,
     SpecimenStatus,
+    SpecimenCategory,
     SpecimenStorageMethod,
     SpecimenTestMethod,
     TestMethod,
@@ -56,6 +57,9 @@ class Specimen(Base):
     lab_received_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     storage_deadline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     notes: Mapped[str | None] = mapped_column(Text)
+    category: Mapped[SpecimenCategory | None] = mapped_column(
+        _enum(SpecimenCategory, "specimen_category")
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -118,6 +122,37 @@ class TestReport(Base):
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))
     specimen_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("specimens.id", ondelete="CASCADE"), nullable=False, unique=True)
+    source_test_result_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("test_results.id", ondelete="SET NULL"),
+        unique=True,
+    )
+    patient_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("patients.id", ondelete="SET NULL"),
+    )
+    exam_date: Mapped[date | None] = mapped_column(Date)
+    exam_time: Mapped[time | None] = mapped_column(Time)
+    mycobacterium_tuberculosis_indication: Mapped[MycobacteriumTuberculosisIndication | None] = mapped_column(
+        _enum(MycobacteriumTuberculosisIndication, "mycobacterium_tuberculosis_indication")
+    )
+    quantity: Mapped[TestResultQuantity | None] = mapped_column(
+        _enum(TestResultQuantity, "test_result_quantity")
+    )
+    rifampicin_resistance: Mapped[RifampicinResistance | None] = mapped_column(
+        _enum(RifampicinResistance, "rifampicin_resistance")
+    )
+    method: Mapped[TestMethod | None] = mapped_column(_enum(TestMethod, "test_method"))
+    result: Mapped[TestResultStatus | None] = mapped_column(
+        _enum(TestResultStatus, "test_result_status")
+    )
+    value: Mapped[str | None] = mapped_column(String(100))
+    notes: Mapped[str | None] = mapped_column(Text)
+    entered_by_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+    )
+    tested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ai_draft: Mapped[str | None] = mapped_column(Text)
     final_content: Mapped[str | None] = mapped_column(Text)
     status: Mapped[ReportStatus] = mapped_column(_enum(ReportStatus, "report_status"), nullable=False, server_default=text("'draft'"))

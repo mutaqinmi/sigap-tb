@@ -59,8 +59,8 @@ Ambil access token melalui `POST /login`, lalu kirim token tersebut sebagai
 GET /specimens/{specimen_id}/qrcode
 ```
 
-Endpoint ini memerlukan autentikasi dan mengembalikan QR code PNG yang berisi
-`SIGAP-TB:SPUTUM:{specimen_id}`. QR hanya memuat ID spesimen, bukan data pasien.
+Endpoint ini memerlukan autentikasi dan mengembalikan QR code PNG yang berisi UUID
+spesimen, bukan data pasien.
 
 Spesimen baru dapat dibuat melalui `POST /api/v1/specimens` dengan `patient_id`,
 `test_method` (`tcm` atau `mikroskopis`), `collected_date` (`YYYY-MM-DD`),
@@ -70,6 +70,52 @@ Tanggal dan waktu pengambilan diperlakukan sebagai waktu WIB (UTC+07:00).
 Respons menyertakan UUID spesimen dan isi QR code; ambil data spesimen dengan
 `GET /api/v1/specimens/{specimen_id}` dan PNG QR-nya dengan
 `GET /api/v1/specimens/{specimen_id}/qrcode`.
+
+Registrasi Laboran yang menggabungkan data pasien, skrining awal, dan satu atau
+dua spesimen dilakukan dalam satu permintaan ke `POST /api/v1/specimens/registration`.
+Payload mencakup `patient` (ID opsional untuk pasien lama, nama, gender, tanggal lahir,
+nomor HP), `screening` (diabetes melitus, status HIV, merokok, perokok pasif, dan
+riwayat minum obat TB sebelumnya; masing-masing `ya`, `tidak`, atau
+`tidak_diketahui`; tanggal terakhir minum obat TB dan keluhan akhir-akhir ini bersifat
+opsional), `categories` (`pagi` dan/atau `sewaktu`),
+metode uji, tanggal/waktu pengambilan, metode simpan, `origin_cluster_id`,
+`examining_cluster_id`, dan `notes`. Faskes pemeriksa wajib sama dengan fasilitas
+Laboran yang sedang login.
+
+Laboran dapat melihat antrean spesimen fasilitasnya melalui `GET /api/v1/specimens`.
+Urutan antrean mengikuti batas simpan terdekat. `GET /api/v1/specimens/{id}/eligibility`
+memeriksa data spesimen dan menampilkan status kedaluwarsa (`null` bila waktu simpan
+tidak diketahui) serta sisa waktu. Catat keputusan kelayakan laboran melalui
+`POST /api/v1/specimens/{id}/eligibility` dengan `eligible` dan `rejection_reason`
+bila tidak layak. Keputusan disimpan sebagai riwayat pemeriksaan dan dicatat dalam
+audit log; spesimen yang melewati batas simpan tidak dapat disetujui layak.
+
+Batas awal mengikuti ringkasan validasi lapangan: 24 jam pada suhu ruang dan 7 hari
+dalam lemari es sejak waktu pengambilan. Nilai ini perlu dikonfirmasi terhadap SOP
+sebelum dipakai sebagai aturan produksi.
+
+Draft laporan dibuat dari hasil pemeriksaan yang tersimpan:
+
+```http
+POST /api/v1/reports/drafts
+Content-Type: application/json
+
+{"test_result_id": "<UUID hasil pemeriksaan>"}
+```
+
+Kolom hasil pemeriksaan disalin langsung ke `test_reports` bersama referensi
+`source_test_result_id`. AI dapat memperbarui teks draft tanpa mengubah salinan
+hasil pemeriksaan tersebut melalui:
+
+```http
+PUT /api/v1/reports/{report_id}
+Content-Type: application/json
+
+{"ai_draft": "<teks draft hasil penyuntingan AI>"}
+```
+
+PUT hanya dapat mengubah laporan yang belum final. Persetujuan akhir tetap dilakukan
+melalui `POST /api/v1/reports/{report_id}/approval`.
 
 ## Database migrations
 

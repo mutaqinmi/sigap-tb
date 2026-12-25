@@ -8,9 +8,23 @@ from sqlalchemy.orm import Session
 
 from core.databases.engine import get_db
 from core.databases.models import Specimen, User
-from core.databases.schemas import (SpecimenCreate,SpecimenEligibilityCreate,SpecimenEligibilityRead,SpecimenRead,)
+from core.databases.schemas import (
+    SpecimenCreate,
+    SpecimenEligibilityCreate,
+    SpecimenEligibilityRead,
+    SpecimenRead,
+    SpecimenRegistrationCreate,
+    SpecimenRegistrationRead,
+)
 from core.services.auth import current_lab_technician, current_user
-from core.services.specimens import (create_specimen,get_specimen,get_specimen_eligibility,list_lab_specimens,record_specimen_eligibility,)
+from core.services.specimens import (
+    create_specimen,
+    get_specimen,
+    get_specimen_eligibility,
+    list_lab_specimens,
+    record_specimen_eligibility,
+    register_patient_and_specimens,
+)
 
 router = APIRouter(
     prefix="/specimens",
@@ -22,6 +36,15 @@ router = APIRouter(
 @router.post("", response_model=SpecimenRead, status_code=201)
 def create_specimen_route(specimen_data: SpecimenCreate,db: Session = Depends(get_db),) -> Specimen:
     return create_specimen(db, specimen_data)
+
+
+@router.post("/registration", response_model=SpecimenRegistrationRead, status_code=201)
+def register_patient_specimens_route(
+    payload: SpecimenRegistrationCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_lab_technician),
+) -> dict:
+    return register_patient_and_specimens(db, payload, user)
 
 
 @router.get("", response_model=list[SpecimenEligibilityRead])
@@ -59,10 +82,7 @@ def check_specimen_eligibility_route(specimen_id: UUID,check_data: SpecimenEligi
 
 
 @router.get("/{specimen_id}/qrcode")
-def get_specimen_qr_code(
-    specimen_id: UUID,
-    db: Session = Depends(get_db),
-) -> StreamingResponse:
+def get_specimen_qr_code(specimen_id: UUID,db: Session = Depends(get_db),) -> StreamingResponse:
     specimen = get_specimen(db, specimen_id)
     qr = qrcode.QRCode(box_size=10, border=4)
     qr.add_data(str(specimen.id))
@@ -71,8 +91,4 @@ def get_specimen_qr_code(
     output = BytesIO()
     qr.make_image(fill_color="black", back_color="white").save(output, format="PNG")
     output.seek(0)
-    return StreamingResponse(
-        output,
-        media_type="image/png",
-        headers={"Cache-Control": "no-store"},
-    )
+    return StreamingResponse(output,media_type="image/png",headers={"Cache-Control": "no-store"},)
