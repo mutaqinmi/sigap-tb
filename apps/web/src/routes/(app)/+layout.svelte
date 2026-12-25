@@ -9,7 +9,7 @@
 	// Screens below the sample list and the camera have no bottom bar in the design;
 	// the desktop sidebar stays
 	const focused = $derived(
-		['/(app)/sampel/', '/(app)/pindai/'].some((prefix) => page.route.id?.startsWith(prefix))
+		page.route.id?.startsWith('/(app)/sampel/') || page.route.id === '/(app)/pindai'
 	);
 </script>
 
