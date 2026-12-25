@@ -72,6 +72,9 @@ class PatientScreeningCreate(BaseModel):
     hiv_status: ScreeningAnswer
     smoking: ScreeningAnswer
     passive_smoking: ScreeningAnswer
+    previous_tb_treatment: ScreeningAnswer
+    last_tb_medication_date: date | None = None
+    recent_complaints: str | None = None
 
 
 class SpecimenRegistrationCreate(BaseModel):
@@ -95,6 +98,9 @@ class PatientScreeningRead(BaseModel):
     hiv_status: ScreeningAnswer
     smoking: ScreeningAnswer
     passive_smoking: ScreeningAnswer
+    previous_tb_treatment: ScreeningAnswer
+    last_tb_medication_date: date | None
+    recent_complaints: str | None
     checked_at: datetime
 
 
@@ -218,15 +224,26 @@ class TestResultRead(BaseModel):
 
 
 class ReportDraftCreate(BaseModel):
-    specimen_id: UUID
-    ai_draft: str | None = None
-    final_content: str | None = None
+    test_result_id: UUID
 
 
 class ReportRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     specimen_id: UUID
+    source_test_result_id: UUID | None
+    patient_id: UUID | None
+    exam_date: date | None
+    exam_time: time | None
+    method: TestMethod | None
+    mycobacterium_tuberculosis_indication: MycobacteriumTuberculosisIndication | None
+    quantity: TestResultQuantity | None
+    rifampicin_resistance: RifampicinResistance | None
+    result: TestResultStatus | None
+    value: str | None
+    notes: str | None
+    entered_by_id: UUID | None
+    tested_at: datetime | None
     ai_draft: str | None
     final_content: str | None
     status: ReportStatus
@@ -236,6 +253,10 @@ class ReportRead(BaseModel):
 
 class ReportApproval(BaseModel):
     final_content: str
+
+
+class ReportDraftUpdate(BaseModel):
+    ai_draft: str
 
 
 class GuidelineQuery(BaseModel):

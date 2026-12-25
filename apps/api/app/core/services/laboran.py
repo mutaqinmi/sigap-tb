@@ -295,35 +295,82 @@ def enter_test_result(
 
 def create_report_draft(
     db: Session,
-    specimen_id: UUID,
-    ai_draft: str | None,
-    final_content: str | None,
+    test_result_id: UUID,
     user: User,
 ) -> TestReport:
+    result = db.get(TestResult, test_result_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Test result not found")
+    specimen = db.get(Specimen, result.specimen_id)
     cluster_id = require_facility(user)
-    specimen = db.get(Specimen, specimen_id)
     if (
         specimen is None
         or specimen.deleted_at is not None
         or specimen.examining_cluster_id != cluster_id
     ):
-        raise HTTPException(status_code=404, detail="Specimen not found")
+        raise HTTPException(status_code=404, detail="Test result not found")
 
     report = db.scalars(
         select(TestReport).where(TestReport.specimen_id == specimen.id)
     ).first()
-    if report is None:
-        report = TestReport(
-            specimen_id=specimen.id,
-            ai_draft=ai_draft,
-            final_content=final_content,
-            edited_by_id=user.id,
+    if report is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="A report already exists for this specimen",
         )
-        db.add(report)
-    else:
-        report.ai_draft = ai_draft or report.ai_draft
-        report.final_content = final_content or report.final_content
-        report.edited_by_id = user.id
+
+    report = TestReport(
+        specimen_id=specimen.id,
+        source_test_result_id=result.id,
+        patient_id=result.patient_id,
+        exam_date=result.exam_date,
+        exam_time=result.exam_time,
+        mycobacterium_tuberculosis_indication=(
+            result.mycobacterium_tuberculosis_indication
+        ),
+        quantity=result.quantity,
+        rifampicin_resistance=result.rifampicin_resistance,
+        method=result.method,
+        result=result.result,
+        value=result.value,
+        notes=result.notes,
+        entered_by_id=result.entered_by_id,
+        tested_at=result.tested_at,
+        status=ReportStatus.draft,
+    )
+    db.add(report)
+    db.commit()
+    db.refresh(report)
+    return report
+
+
+def update_report_draft(
+    db: Session,
+    report_id: UUID,
+    ai_draft: str,
+    user: User,
+) -> TestReport:
+    report = db.get(TestReport, report_id)
+    if report is None:
+        raise HTTPException(status_code=404, detail="Report not found")
+    if report.status == ReportStatus.final:
+        raise HTTPException(
+            status_code=409,
+            detail="A finalized report cannot be edited as a draft",
+        )
+    specimen = db.get(Specimen, report.specimen_id)
+    if (
+        specimen is None
+        or specimen.deleted_at is not None
+        or specimen.examining_cluster_id != require_facility(user)
+    ):
+        raise HTTPException(status_code=404, detail="Report not found")
+    if not ai_draft.strip():
+        raise HTTPException(status_code=422, detail="Draft content is required")
+
+    report.ai_draft = ai_draft.strip()
+    report.status = ReportStatus.edited
+    report.edited_by_id = user.id
     db.commit()
     db.refresh(report)
     return report

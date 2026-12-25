@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from core.databases.engine import get_db
 from core.databases.models import User, UserRole
 from core.databases.models.audit import RevokedToken
+from core.databases.schemas import UserLogin
 
 load_dotenv()
 
@@ -22,8 +23,31 @@ COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
 
 hasher = PasswordHash.recommended()
 
+
 def unauthorized(detail: str) -> HTTPException:
     return HTTPException(401, detail)
+
+
+def authenticate_user(db: Session, credentials: UserLogin) -> User:
+    user = db.scalars(
+        select(User).where(User.username == credentials.username)
+    ).first()
+    if user is None or not hasher.verify(
+        credentials.password, user.hashed_password
+    ):
+        raise unauthorized("username or password is incorrect")
+    return user
+
+
+def revoke_access_token(db: Session, payload: dict) -> None:
+    db.add(
+        RevokedToken(
+            jti=payload["jti"],
+            expires_at=datetime.fromtimestamp(payload["exp"], tz=timezone.utc),
+        )
+    )
+    db.commit()
+
 
 def get_payload(
     token: str | None = Cookie(default=None, alias="access_token"),

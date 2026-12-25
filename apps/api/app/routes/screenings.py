@@ -49,6 +49,9 @@ def submit_tb_screening(
         hiv_status=payload.hiv_status,
         smoking=payload.smoking,
         passive_smoking=payload.passive_smoking,
+        previous_tb_treatment=payload.previous_tb_treatment,
+        last_tb_medication_date=payload.last_tb_medication_date,
+        recent_complaints=payload.recent_complaints,
         checked_by_id=user.id,
     )
     db.add(screening)
@@ -61,6 +64,13 @@ def submit_tb_screening(
         "hiv_status": screening.hiv_status.value,
         "smoking": screening.smoking.value,
         "passive_smoking": screening.passive_smoking.value,
+        "previous_tb_treatment": screening.previous_tb_treatment.value,
+        "last_tb_medication_date": (
+            screening.last_tb_medication_date.isoformat()
+            if screening.last_tb_medication_date
+            else None
+        ),
+        "recent_complaints": screening.recent_complaints,
         "checked_at": screening.checked_at.isoformat(),
     }
 
@@ -100,5 +110,12 @@ def get_patient_screening(
         "hiv_status": screening.hiv_status.value,
         "smoking": screening.smoking.value,
         "passive_smoking": screening.passive_smoking.value,
+        "previous_tb_treatment": screening.previous_tb_treatment.value,
+        "last_tb_medication_date": (
+            screening.last_tb_medication_date.isoformat()
+            if screening.last_tb_medication_date
+            else None
+        ),
+        "recent_complaints": screening.recent_complaints,
         "checked_at": screening.checked_at.isoformat(),
     }

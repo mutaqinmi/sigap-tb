@@ -163,6 +163,9 @@ def register_patient_and_specimens(
         hiv_status=payload.screening.hiv_status,
         smoking=payload.screening.smoking,
         passive_smoking=payload.screening.passive_smoking,
+        previous_tb_treatment=payload.screening.previous_tb_treatment,
+        last_tb_medication_date=payload.screening.last_tb_medication_date,
+        recent_complaints=payload.screening.recent_complaints,
         checked_by_id=lab_user.id,
     )
     db.add(screening)
@@ -227,6 +230,9 @@ def register_patient_and_specimens(
             "hiv_status": screening.hiv_status,
             "smoking": screening.smoking,
             "passive_smoking": screening.passive_smoking,
+            "previous_tb_treatment": screening.previous_tb_treatment,
+            "last_tb_medication_date": screening.last_tb_medication_date,
+            "recent_complaints": screening.recent_complaints,
             "checked_at": screening.checked_at,
         },
         "specimens": specimens,

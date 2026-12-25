@@ -7,8 +7,6 @@ from core.databases.engine import SessionLocal
 from core.databases.models import (
     Cluster,
     ClusterType,
-    GuidelineChunk,
-    GuidelineDocument,
     LabDailyQuota,
     Patient,
     PatientScreening,
@@ -83,6 +81,7 @@ def seed_laboran() -> dict:
                     hiv_status=ScreeningAnswer.unknown,
                     smoking=ScreeningAnswer.no,
                     passive_smoking=ScreeningAnswer.yes,
+                    previous_tb_treatment=ScreeningAnswer.unknown,
                     checked_by_id=laboran.id,
                 )
             )
@@ -142,55 +141,6 @@ def seed_laboran() -> dict:
                     daily_limit=30,
                     used_count=0,
                 )
-            )
-
-        document = db.scalars(
-            select(GuidelineDocument).where(
-                GuidelineDocument.source_code == "KEMENKES_TB",
-                GuidelineDocument.version == "demo-2026",
-            )
-        ).first()
-        if document is None:
-            document = GuidelineDocument(
-                id=uuid4(),
-                title="Pedoman Penanganan Tuberkulosis",
-                source_code="KEMENKES_TB",
-                version="demo-2026",
-                publisher="Kementerian Kesehatan Republik Indonesia",
-                source_url=None,
-                published_at=date(2026, 1, 1),
-                is_active=True,
-            )
-            db.add(document)
-            db.flush()
-
-            db.add_all(
-                [
-                    GuidelineChunk(
-                        id=uuid4(),
-                        document_id=document.id,
-                        chunk_number=1,
-                        section_title="Kelayakan spesimen dahak",
-                        content="Dahak kurang volume perlu pengambilan ulang. Volume yang kurang dapat tidak layak untuk pemeriksaan.",
-                        citation="Pedoman TB demo-2026, Bab Spesimen, Bagian Kelayakan",
-                    ),
-                    GuidelineChunk(
-                        id=uuid4(),
-                        document_id=document.id,
-                        chunk_number=2,
-                        section_title="Batas simpan spesimen",
-                        content="Spesimen pada suhu ruang memiliki batas simpan 24 jam dan spesimen dalam lemari es memiliki batas simpan 7 hari.",
-                        citation="Pedoman TB demo-2026, Bab Spesimen, Bagian Penyimpanan",
-                    ),
-                    GuidelineChunk(
-                        id=uuid4(),
-                        document_id=document.id,
-                        chunk_number=3,
-                        section_title="Batuk kering",
-                        content="Pasien dengan batuk kering tanpa dahak dapat dilanjutkan ke pemeriksaan rontgen sesuai penilaian tenaga kesehatan.",
-                        citation="Pedoman TB demo-2026, Bab Skrining, Bagian Batuk Kering",
-                    ),
-                ]
             )
 
         db.commit()

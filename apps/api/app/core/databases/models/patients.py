@@ -78,6 +78,13 @@ class PatientScreening(Base):
         _enum(ScreeningAnswer, "screening_answer"),
         nullable=False,
     )
+    previous_tb_treatment: Mapped[ScreeningAnswer] = mapped_column(
+        _enum(ScreeningAnswer, "screening_answer"),
+        nullable=False,
+        server_default=text("'tidak_diketahui'"),
+    )
+    last_tb_medication_date: Mapped[date | None] = mapped_column(Date)
+    recent_complaints: Mapped[str | None] = mapped_column(Text)
     checked_by_id: Mapped[UUID | None] = mapped_column(
         Uuid(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),
