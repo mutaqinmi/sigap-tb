@@ -1,5 +1,9 @@
+<script lang="ts">
+	let { class: className = 'size-24' }: { class?: string } = $props();
+</script>
+
 <!-- Temporary drawing of the specimen pot until the Figma image is exported -->
-<svg viewBox="0 0 96 96" class="size-24 shrink-0" aria-hidden="true">
+<svg viewBox="0 0 96 96" class={['shrink-0', className]} aria-hidden="true">
 	<ellipse cx="48" cy="86" rx="28" ry="6" fill="#d5ebe8" />
 	<rect x="28" y="24" width="40" height="62" rx="8" fill="#eef6fa" stroke="#a9c6d3" />
 	<path d="M29 70q10-5 19 0t19 0v8q0 7-7 7H36q-7 0-7-7z" fill="#e9d48a" />

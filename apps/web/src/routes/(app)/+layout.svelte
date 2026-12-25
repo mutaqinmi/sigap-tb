@@ -6,8 +6,11 @@
 
 	let { data, children }: LayoutProps = $props();
 
-	// Screens below the sample list have no bottom bar in the design; the desktop sidebar stays
-	const focused = $derived(page.route.id?.startsWith('/(app)/sampel/'));
+	// Screens below the sample list and the camera have no bottom bar in the design;
+	// the desktop sidebar stays
+	const focused = $derived(
+		['/(app)/sampel/', '/(app)/pindai/'].some((prefix) => page.route.id?.startsWith(prefix))
+	);
 </script>
 
 <div class={['min-h-dvh lg:pb-0 lg:pl-64', !focused && 'pb-28']}>

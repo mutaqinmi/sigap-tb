@@ -31,7 +31,7 @@
 			{disabled}
 			required={!disabled}
 			class={[
-				'h-[46px] w-full cursor-pointer appearance-none rounded-[10px] border-2 border-[#e8e8e8] bg-white pr-10 pl-3.5 text-sm transition-colors focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-[#f2f2f2] disabled:text-neutral-400',
+				'h-11.5 w-full cursor-pointer appearance-none rounded-[10px] border-2 border-[#e8e8e8] bg-white pr-10 pl-3.5 text-sm transition-colors focus:border-primary focus:outline-none disabled:cursor-not-allowed disabled:bg-[#f2f2f2] disabled:text-neutral-400',
 				// The long placeholder is greyed like in the design
 				value === '' && placeholder !== 'Pilih' && 'text-neutral-500'
 			]}
