@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { getSessionUser } from '#lib/server/session.ts';
+import { getSessionUser } from '#lib/server/dummy/session.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = ({ cookies, url }) => {

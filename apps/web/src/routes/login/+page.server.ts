@@ -1,10 +1,11 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { DEMO_PASSWORD } from '#lib/server/dummy/accounts.ts';
-import { findAccount, getSessionUser, startSession } from '#lib/server/session.ts';
+import { DEMO_ACCOUNTS, DEMO_PASSWORD } from '#lib/server/dummy/accounts.ts';
+import { findAccount, getSessionUser, startSession } from '#lib/server/dummy/session.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ cookies }) => {
 	if (getSessionUser(cookies)) redirect(303, '/beranda');
+	return { demoUsernames: DEMO_ACCOUNTS.map((account) => account.username) };
 };
 
 const text = (value: FormDataEntryValue | null) => (typeof value === 'string' ? value : '');

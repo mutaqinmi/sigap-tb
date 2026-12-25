@@ -13,7 +13,8 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			// Room for the 5 MB lab result file, the default limit is only 512 KB
+			adapter: adapter({ serverOptions: { maxRequestBodySize: 6 * 1024 * 1024 } })
 		})
 	],
 	test: {
