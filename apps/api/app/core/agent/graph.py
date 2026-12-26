@@ -1,7 +1,7 @@
 from typing import Literal, Optional
 
 from langchain_core.decisions import Choice, Noul
-from apps.api.app.core.agent.retriever import search_guidelines
+from core.agent.retriever import search_guidelines
 from core.agent.models import conversational_llm, reasoning_llm, decision_model, tools, SENSITIVE
 from langchain_core.messages import SystemMessage, ToolMessage
 from langgraph.graph import StateGraph, MessagesState, START, END

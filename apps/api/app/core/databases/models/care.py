@@ -5,7 +5,12 @@ from sqlalchemy import DateTime, ForeignKey, Index, String, Text, Uuid, func, te
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base
-from .enums import ReferralStatus, _enum
+from .enums import (
+    ComplaintStatus,
+    ComplaintTriageLevel,
+    ReferralStatus,
+    _enum,
+)
 
 
 class Complaint(Base):
@@ -20,6 +25,36 @@ class Complaint(Base):
     )
     content: Mapped[str] = mapped_column(Text, nullable=False)
     read_by_doctor_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[ComplaintStatus] = mapped_column(
+        _enum(ComplaintStatus, "complaint_status"),
+        nullable=False,
+        server_default=text("'baru'"),
+    )
+    triage_level: Mapped[ComplaintTriageLevel | None] = mapped_column(
+        _enum(ComplaintTriageLevel, "complaint_triage_level")
+    )
+    triage_notes: Mapped[str | None] = mapped_column(Text)
+    triage_by_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    triaged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    escalation_destination: Mapped[str | None] = mapped_column(String(150))
+    escalation_reason: Mapped[str | None] = mapped_column(Text)
+    escalated_by_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    escalated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    follow_up_notes: Mapped[str | None] = mapped_column(Text)
+    follow_up_by_id: Mapped[UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    follow_up_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

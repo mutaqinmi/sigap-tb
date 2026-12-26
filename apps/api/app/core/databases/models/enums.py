@@ -133,6 +133,28 @@ class ReferralStatus(str, Enum):
     rejected = "ditolak"
 
 
+class ComplaintStatus(str, Enum):
+    new = "baru"
+    triaged = "ditriase"
+    escalated = "dieskalasi"
+    follow_up = "follow_up"
+    completed = "selesai"
+
+
+class ComplaintTriageLevel(str, Enum):
+    low = "rendah"
+    medium = "sedang"
+    high = "tinggi"
+    emergency = "darurat"
+
+
+class AdherenceMonitoringStatus(str, Enum):
+    good = "baik"
+    insufficient = "kurang"
+    poor = "tidak_patuh"
+    unknown = "tidak_diketahui"
+
+
 class AiTarget(str, Enum):
     patient = "pasien"
     doctor = "dokter"
