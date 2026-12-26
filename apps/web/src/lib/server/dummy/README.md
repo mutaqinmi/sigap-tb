@@ -5,6 +5,7 @@ All fake data of the web app lives in this folder. Synthetic data only.
 | File                    | Replace with                   |
 | ----------------------- | ------------------------------ |
 | accounts.ts, session.ts | Login API                      |
+| passwordReset.ts        | Password reset API             |
 | specimens.ts            | Specimen API                   |
 | facilities.ts           | Facility of the signed in user |
 | staff.ts                | Staff API                      |

@@ -6,12 +6,14 @@ import type { SessionUser } from '#lib/roles.ts';
 // Replace this module once the backend can log in and return the user's role.
 const COOKIE = 'demo_session';
 
-export function findAccount(username: string): SessionUser | undefined {
+export function findAccount(username: string) {
 	return DEMO_ACCOUNTS.find((account) => account.username === username.trim().toLowerCase());
 }
 
 export function getSessionUser(cookies: Cookies): SessionUser | undefined {
-	return findAccount(cookies.get(COOKIE) ?? '');
+	const account = findAccount(cookies.get(COOKIE) ?? '');
+	// The user object reaches the browser, so the password must stay out of it
+	return account && { username: account.username, name: account.name, role: account.role };
 }
 
 export function startSession(cookies: Cookies, user: SessionUser): void {
