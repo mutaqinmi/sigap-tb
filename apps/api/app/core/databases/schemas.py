@@ -4,6 +4,8 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from .models.enums import (
+    AdherenceMonitoringStatus,
+    ComplaintTriageLevel,
     MycobacteriumTuberculosisIndication,
     ReportStatus,
     RifampicinResistance,
@@ -261,3 +263,28 @@ class ReportDraftUpdate(BaseModel):
 
 class GuidelineQuery(BaseModel):
     question: str = None
+
+
+class ComplaintTriageCreate(BaseModel):
+    triage_level: ComplaintTriageLevel
+    notes: str | None = None
+
+
+class ComplaintEscalationCreate(BaseModel):
+    destination_facility: str
+    reason: str | None = None
+
+
+class ComplaintFollowUpCreate(BaseModel):
+    notes: str | None = None
+
+
+class AdherenceMonitoringCreate(BaseModel):
+    monitoring_date: date
+    status: AdherenceMonitoringStatus
+    notes: str | None = None
+
+
+class ScheduleChangeReviewCreate(BaseModel):
+    approved: bool
+    doctor_notes: str | None = None

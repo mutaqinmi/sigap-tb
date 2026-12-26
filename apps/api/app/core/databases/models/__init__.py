@@ -3,9 +3,12 @@ from .audit import AuditLog, RevokedToken
 from .base import Base
 from .care import Complaint, Referral
 from .enums import (
+    AdherenceMonitoringStatus,
     AIType,
     AiTarget,
     ChangeRequestStatus,
+    ComplaintStatus,
+    ComplaintTriageLevel,
     ClusterType,
     DailyPlanStatus,
     Gender,
@@ -28,6 +31,7 @@ from .enums import (
 )
 from .identity import Cluster, User
 from .medications import (
+    AdherenceMonitoringNote,
     MedicationIntakeConfirmation,
     MedicationSchedule,
     MedicationScheduleChangeRequest,
@@ -36,7 +40,6 @@ from .patients import Patient, PatientScreening
 from .specimens import Specimen, SpecimenEligibilityCheck, TestReport, TestResult
 from .labor import (
     DailySamplePlan,
-    GuidelineChunk,
     GuidelineDocument,
     LabDailyQuota,
     SampleBatch,
@@ -45,6 +48,8 @@ from .labor import (
 )
 
 __all__ = [
+    "AdherenceMonitoringStatus",
+    "AdherenceMonitoringNote",
     "AIType",
     "AISuggestion",
     "AiLog",
@@ -52,6 +57,8 @@ __all__ = [
     "AuditLog",
     "Base",
     "ChangeRequestStatus",
+    "ComplaintStatus",
+    "ComplaintTriageLevel",
     "DailyPlanStatus",
     "Cluster",
     "ClusterType",
@@ -84,7 +91,6 @@ __all__ = [
     "TestResult",
     "TestResultStatus",
     "DailySamplePlan",
-    "GuidelineChunk",
     "GuidelineDocument",
     "LabDailyQuota",
     "SampleBatch",
