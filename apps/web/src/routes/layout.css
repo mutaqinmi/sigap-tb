@@ -82,3 +82,38 @@
 		opacity: 0;
 	}
 }
+/* Browsers such as Edge add their own reveal and clear icons, the app has its own toggle */
+input::-ms-reveal,
+input::-ms-clear {
+	display: none;
+}
+
+/* Raised look so pill and boxed buttons read as buttons, not as sections */
+button:where(.rounded-full, .rounded-lg) {
+	--edge: #b9ccd3;
+	box-shadow:
+		0 3px 0 var(--edge),
+		0 4px 8px rgb(27 43 52 / 0.12);
+	transition:
+		color 0.2s,
+		background-color 0.2s,
+		border-color 0.2s,
+		box-shadow 0.12s,
+		translate 0.12s,
+		scale 0.12s;
+}
+
+button:where(.rounded-full, .rounded-lg):where(.bg-primary, [class*='bg-[#2f7791]']) {
+	--edge: #174257;
+}
+
+button:where(.rounded-full, .rounded-lg):not(:disabled):active {
+	translate: 0 2px;
+	box-shadow:
+		0 1px 0 var(--edge),
+		0 2px 4px rgb(27 43 52 / 0.12);
+}
+
+button:where(.rounded-full, .rounded-lg):disabled {
+	box-shadow: none;
+}

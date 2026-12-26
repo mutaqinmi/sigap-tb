@@ -1,5 +1,11 @@
-// Matches the backend UserRole enum (without 'admin', which has no UI yet)
-export type Role = 'laboran' | 'dokter' | 'pasien';
+// Matches the backend UserRole values that have a UI
+export type Role = 'laboran' | 'pasien' | 'programer_tb';
+
+export const ROLE_LABELS: Record<Role, string> = {
+	laboran: 'Laboran',
+	pasien: 'Pasien',
+	programer_tb: 'Programer TB'
+};
 
 export type SessionUser = {
 	username: string;

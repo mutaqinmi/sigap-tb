@@ -52,3 +52,14 @@ npm run build
 ```
 
 You can preview the production build with `npm run preview`.
+
+## Third-party libraries
+
+| Library                                | License | Used for             |
+| -------------------------------------- | ------- | -------------------- |
+| sveltekit-superforms                   | MIT     | Forms                |
+| zod                                    | MIT     | Validation           |
+| qrcode                                 | MIT     | Generating sample QR |
+| qr-scanner                             | MIT     | Scanning sample QR   |
+| @lucide/svelte                         | ISC     | Icons                |
+| @fontsource-variable/plus-jakarta-sans | OFL-1.1 | Font                 |

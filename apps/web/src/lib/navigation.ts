@@ -32,7 +32,7 @@ export const NAVIGATION: Record<Role, NavItem[]> = {
 		{ slug: 'riwayat', label: 'Riwayat', icon: History },
 		profile
 	],
-	dokter: [
+	programer_tb: [
 		home,
 		{ slug: 'jadwal', label: 'Jadwal', icon: CalendarDays },
 		{ slug: 'pasien', label: 'Pasien', icon: Users },
