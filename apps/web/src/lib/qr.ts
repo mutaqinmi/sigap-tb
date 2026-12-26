@@ -1,8 +1,13 @@
-import type { SpecimenCategory } from '#lib/specimens.ts';
+import { SPECIMEN_CODE } from '#lib/specimenCode.ts';
 
-// Text inside a sample QR: SIGAP-TB:<PAGI|SEWAKTU>:<patient code>
+const PREFIX = 'SIGAP-TB:';
+
+// Text inside a sample QR: SIGAP-TB:<sample code>
+export const specimenQrText = (code: string) => `${PREFIX}${code}`;
+
 export function parseSpecimenQr(text: string) {
-	const match = /^SIGAP-TB:(PAGI|SEWAKTU):([A-Za-z0-9-]+)$/.exec(text.trim());
-	if (!match) return null;
-	return { category: match[1].toLowerCase() as SpecimenCategory, patientCode: match[2] };
+	const value = text.trim();
+	if (!value.startsWith(PREFIX)) return null;
+	const code = value.slice(PREFIX.length);
+	return SPECIMEN_CODE.test(code) ? code : null;
 }

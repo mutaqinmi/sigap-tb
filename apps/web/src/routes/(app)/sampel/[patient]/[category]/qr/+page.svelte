@@ -24,7 +24,8 @@
 
 	<figure class="label mt-4 rounded-card bg-surface p-5 text-center shadow-card">
 		<p class="text-sm text-primary print:hidden">Tempel di pot spesimen!</p>
-		<img src={data.qr} alt="QR Code sampel {data.patientCode}" class="mx-auto my-3 w-60" />
+		<img src={data.qr} alt="QR Code sampel {data.code}" class="mx-auto my-3 w-60" />
+		<p class="mb-3 font-mono text-xl font-bold tracking-wider">{data.code}</p>
 		<figcaption>
 			<span class="block text-2xl font-bold">{data.patientCode}</span>
 			<span class="text-sm text-muted">{data.categoryLabel}</span>

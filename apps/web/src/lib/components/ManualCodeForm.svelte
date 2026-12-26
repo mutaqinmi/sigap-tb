@@ -1,0 +1,57 @@
+<script lang="ts">
+	import { prefersReducedMotion } from 'svelte/motion';
+	import { slide } from 'svelte/transition';
+	import { superForm, type Infer, type SuperValidated } from 'sveltekit-superforms';
+	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { specimenCodeSchema } from '#lib/schemas/specimen.ts';
+
+	type Props = { data: SuperValidated<Infer<typeof specimenCodeSchema>> };
+
+	let { data }: Props = $props();
+
+	// superForm takes the initial value once and tracks the form itself
+	// svelte-ignore state_referenced_locally
+	const { form, errors, submitting, enhance } = superForm(data, {
+		validators: zod4Client(specimenCodeSchema)
+	});
+</script>
+
+<form method="POST" action="?/check" use:enhance class="mt-3">
+	<div
+		class={[
+			'flex items-center rounded-full border-2 p-1 transition-colors',
+			$errors.code ? 'border-red-600' : 'border-[#e8e8e8] focus-within:border-primary'
+		]}
+	>
+		<input
+			name="code"
+			aria-label="ID QR Spesimen"
+			aria-invalid={$errors.code ? 'true' : undefined}
+			aria-describedby={$errors.code ? 'code-error' : undefined}
+			placeholder="ID QR Spesimen"
+			autocomplete="off"
+			autocapitalize="characters"
+			spellcheck="false"
+			maxlength="12"
+			bind:value={$form.code}
+			class="h-9 min-w-0 flex-1 bg-transparent px-3 text-sm uppercase placeholder:normal-case focus:outline-none"
+		/>
+		<button
+			type="submit"
+			disabled={$submitting}
+			class="h-9 shrink-0 cursor-pointer rounded-full bg-primary px-4 text-sm font-bold text-white transition hover:bg-primary-hover active:scale-95 disabled:opacity-60"
+		>
+			Cek ID
+		</button>
+	</div>
+	{#if $errors.code}
+		<p
+			id="code-error"
+			role="alert"
+			transition:slide={{ duration: prefersReducedMotion.current ? 0 : 180 }}
+			class="px-3 pt-2 text-sm text-red-700"
+		>
+			{$errors.code[0]}
+		</p>
+	{/if}
+</form>

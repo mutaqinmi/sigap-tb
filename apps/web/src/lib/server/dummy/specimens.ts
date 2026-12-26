@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import type { Cookies } from '@sveltejs/kit';
+import { createSpecimenCode } from '#lib/specimenCode.ts';
 import { deadlineOf, type SpecimenDetail } from '#lib/specimens.ts';
 import { EXAMINING_FACILITY, ORIGIN_FACILITY } from './facilities.ts';
 import { getSessionUser } from './session.ts';
@@ -18,6 +19,7 @@ export const DUMMY_SPECIMENS: SpecimenDetail[] = [
 	{
 		...facilities,
 		id: '1',
+		code: 'SW-7K3Q9D',
 		patientCode: 'P-0712A',
 		category: 'sewaktu',
 		status: 'dikumpulkan',
@@ -26,6 +28,7 @@ export const DUMMY_SPECIMENS: SpecimenDetail[] = [
 	{
 		...facilities,
 		id: '2',
+		code: 'PG-4M8T2X',
 		patientCode: 'P-0711A',
 		category: 'pagi',
 		status: 'proses_uji',
@@ -36,6 +39,7 @@ export const DUMMY_SPECIMENS: SpecimenDetail[] = [
 	{
 		...facilities,
 		id: '3',
+		code: 'SW-9RHF6C',
 		patientCode: 'P-0711A',
 		category: 'sewaktu',
 		status: 'selesai',
@@ -52,6 +56,7 @@ export const DUMMY_SPECIMENS: SpecimenDetail[] = [
 	{
 		...facilities,
 		id: '4',
+		code: 'PG-3BNW5Y',
 		patientCode: 'P-0710B',
 		category: 'pagi',
 		status: 'diuji',
@@ -62,6 +67,7 @@ export const DUMMY_SPECIMENS: SpecimenDetail[] = [
 	{
 		...facilities,
 		id: '5',
+		code: 'SW-6CXD2V',
 		patientCode: 'P-0710B',
 		category: 'sewaktu',
 		status: 'tidak_layak',
@@ -72,6 +78,8 @@ export const DUMMY_SPECIMENS: SpecimenDetail[] = [
 
 export const findSpecimen = (patient: string, category: string) =>
 	DUMMY_SPECIMENS.find((item) => item.patientCode === patient && item.category === category);
+
+export const findByCode = (code: string) => DUMMY_SPECIMENS.find((item) => item.code === code);
 
 // A sample that was just registered is not stored yet, so it gets a full day
 export function specimenTiming(patient: string, category: string) {
@@ -100,10 +108,15 @@ export function requireSpecimen(cookies: Cookies, patient: string, category: str
 }
 
 // A rejected sample is replaced by the new one, any other existing sample is kept
-export function addSpecimen(specimen: Omit<SpecimenDetail, 'id' | 'status'>) {
+export function addSpecimen(specimen: Omit<SpecimenDetail, 'id' | 'code' | 'status'>) {
 	const existing = findSpecimen(specimen.patientCode, specimen.category);
 	if (existing && existing.status !== 'tidak_layak') return false;
 	if (existing) DUMMY_SPECIMENS.splice(DUMMY_SPECIMENS.indexOf(existing), 1);
-	DUMMY_SPECIMENS.unshift({ ...specimen, id: crypto.randomUUID(), status: 'dikumpulkan' });
+	DUMMY_SPECIMENS.unshift({
+		...specimen,
+		id: crypto.randomUUID(),
+		code: createSpecimenCode(specimen.category),
+		status: 'dikumpulkan'
+	});
 	return true;
 }
