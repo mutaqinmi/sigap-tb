@@ -4,6 +4,7 @@
 	import { slide } from 'svelte/transition';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import BottomBar from '#lib/components/BottomBar.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import SampleSummary from '#lib/components/SampleSummary.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
@@ -29,7 +30,7 @@
 
 <svelte:head><title>Cek Kelayakan · Sigap-TB</title></svelte:head>
 
-<div class="mx-auto max-w-md">
+<div class="mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col md:max-w-xl lg:max-w-2xl">
 	<header class="relative mb-4 flex h-11 items-center justify-center">
 		<a
 			href={resolve('/(app)/sampel')}
@@ -43,7 +44,7 @@
 
 	<SampleSummary specimen={data.specimen} />
 
-	<form method="POST" action="?/accept" use:enhance={submit} class="mt-5">
+	<form id="accept" method="POST" action="?/accept" use:enhance={submit} class="mt-5 pb-6">
 		<fieldset>
 			<legend class="mb-2 text-sm text-muted">Centang berdasarkan pemeriksaan Anda.</legend>
 			<div class="grid gap-2">
@@ -75,18 +76,20 @@
 				{form.message}
 			</p>
 		{/if}
+	</form>
 
-		<Button type="submit" class="mt-8" disabled={pending}>Layak, Lanjut Pemeriksaan</Button>
+	<BottomBar>
 		<Button
 			type="button"
 			variant="outline"
-			class="mt-3 border-2"
+			class="w-2/5! shrink-0 border-2"
 			disabled={pending}
 			onclick={() => (sheet = true)}
 		>
 			Tidak Layak
 		</Button>
-	</form>
+		<Button type="submit" form="accept" disabled={pending}>Layak, Lanjut</Button>
+	</BottomBar>
 </div>
 
 <Sheet bind:open={sheet} label="Alasan tidak layak">
@@ -96,7 +99,6 @@
 			Alasan
 			<textarea
 				name="reason"
-				required
 				rows="4"
 				maxlength="300"
 				placeholder="Tulis alasan ketidaklayakan pemeriksaan."

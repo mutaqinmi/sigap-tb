@@ -13,7 +13,7 @@
 	const time = new Intl.DateTimeFormat('en-GB', { timeStyle: 'short', timeZone });
 
 	const fields = $derived([
-		['ID Pasien', specimen.patientCode],
+		['ID Pasien', specimen.nik],
 		['Metode Uji', specimen.testMethod],
 		['Kategori Sampel', CATEGORIES.find((item) => item.value === specimen.category)!.label],
 		['Tanggal Pengambilan Sampel', date.format(specimen.collectedAt)],

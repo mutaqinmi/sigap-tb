@@ -3,6 +3,8 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
 
+	import FieldError from '#lib/components/FieldError.svelte';
+
 	type Props = {
 		name: string;
 		label: string;
@@ -11,6 +13,7 @@
 		placeholder?: string;
 		hint?: string;
 		disabled?: boolean;
+		error?: string[];
 	};
 
 	let {
@@ -20,7 +23,8 @@
 		options,
 		placeholder = 'Pilih',
 		hint,
-		disabled = false
+		disabled = false,
+		error
 	}: Props = $props();
 
 	let open = $state(false);
@@ -54,11 +58,15 @@
 		bind:this={trigger}
 		type="button"
 		data-field={name}
+		data-invalid={error ? '' : undefined}
 		{disabled}
 		aria-label="{label}: {selected?.label ?? placeholder}"
 		aria-expanded={open}
 		onclick={() => (open = !open)}
-		class="mt-1.5 flex h-[46px] w-full cursor-pointer items-center justify-between rounded-[10px] border-2 border-[#e8e8e8] bg-white px-3.5 text-left text-sm transition-colors focus-visible:border-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-[#f2f2f2] disabled:text-neutral-400"
+		class={[
+			'mt-1.5 flex h-[46px] w-full cursor-pointer items-center justify-between rounded-[10px] border-2 bg-white px-3.5 text-left text-sm transition-colors focus-visible:border-primary focus-visible:outline-none disabled:cursor-not-allowed disabled:bg-[#f2f2f2] disabled:text-neutral-400',
+			error ? 'border-red-600' : 'border-[#e8e8e8]'
+		]}
 	>
 		<span class={[!selected && placeholder !== 'Pilih' && 'text-neutral-500']}>
 			{selected?.label ?? placeholder}
@@ -97,5 +105,6 @@
 		</div>
 	{/if}
 
+	<FieldError errors={error} />
 	{#if hint}<span class="mt-1 block text-xs text-neutral-400 italic">{hint}</span>{/if}
 </div>

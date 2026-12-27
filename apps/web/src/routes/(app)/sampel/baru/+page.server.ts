@@ -1,11 +1,14 @@
-import { error, fail, redirect } from '@sveltejs/kit';
+import { error, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
-import { ORIGIN_FACILITY } from '#lib/server/dummy/facilities.ts';
-import { PATIENTS } from '#lib/server/dummy/patients.ts';
-import { PATIENT_SCREENING } from '#lib/server/dummy/screening.ts';
+import { fail, setError, superValidate } from 'sveltekit-superforms';
+import { zod4 } from 'sveltekit-superforms/adapters';
+import { methodOf } from '#lib/sampleForm.ts';
+import { sampleSchema } from '#lib/schemas/sample.ts';
+import { DESTINATION_FACILITIES, ORIGIN_FACILITY } from '#lib/server/dummy/facilities.ts';
+import { findPatient } from '#lib/server/dummy/patients.ts';
 import { getSessionUser } from '#lib/server/dummy/session.ts';
 import { addSpecimen } from '#lib/server/dummy/specimens.ts';
-import { CATEGORIES } from '#lib/specimens.ts';
+import type { SpecimenCategory } from '#lib/specimens.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ parent }) => {
@@ -20,7 +23,12 @@ export const load: PageServerLoad = async ({ parent }) => {
 		.format(Date.now())
 		.split(' ');
 
-	return { originFacility: ORIGIN_FACILITY, screening: PATIENT_SCREENING, today, now };
+	return {
+		form: await superValidate({ date: today, time: now }, zod4(sampleSchema), { errors: false }),
+		originFacility: ORIGIN_FACILITY,
+		facilities: DESTINATION_FACILITIES,
+		today
+	};
 };
 
 export const actions: Actions = {
@@ -28,48 +36,46 @@ export const actions: Actions = {
 	register: async ({ cookies, request }) => {
 		if (getSessionUser(cookies)?.role !== 'laboran') error(404, 'Halaman tidak ditemukan');
 
-		const form = await request.formData();
-		const text = (name: string) => {
-			const value = form.get(name);
-			return typeof value === 'string' ? value.trim() : '';
-		};
+		const form = await superValidate(request, zod4(sampleSchema));
+		if (!form.valid) return fail(400, { form });
+		const data = form.data;
 
-		const patientCode = text('patient_code').toUpperCase();
-		const name = text('name');
-		const category = CATEGORIES.find((item) => item.value === text('category'))?.value;
-		const collectedAt = Date.parse(`${text('date')}T${text('time')}:00+07:00`);
-		const birth = Date.parse(text('birth_date'));
-		const examiningFacility = text('facility');
+		// The patient data always comes from the registration, never from the browser
+		const patient = findPatient(data.nik);
+		if (!patient) return setError(form, 'nik', 'NIK belum terdaftar di Programer TB.');
 
-		if (!/^[A-Z0-9-]{1,20}$/.test(patientCode)) {
-			return fail(400, { message: 'ID pasien hanya boleh berisi huruf, angka, dan tanda hubung.' });
+		if (![ORIGIN_FACILITY, ...DESTINATION_FACILITIES].includes(data.facility)) {
+			return setError(form, 'facility', 'Pilih faskes dari daftar.');
 		}
-		if (!name || !category || !examiningFacility || Number.isNaN(birth)) {
-			return fail(400, { message: 'Lengkapi semua isian sampel.' });
-		}
+
+		const collectedAt = Date.parse(`${data.date}T${data.time}:00+07:00`);
 		if (!(collectedAt <= Date.now())) {
-			return fail(400, { message: 'Waktu pengambilan sampel tidak boleh di masa depan.' });
+			return setError(form, 'time', 'Waktu pengambilan tidak boleh di masa depan.');
 		}
 
+		const category = data.category as SpecimenCategory;
 		const added = addSpecimen({
-			patientCode,
+			patientCode: patient.code,
+			nik: patient.nik,
 			category,
-			testMethod: text('method') === 'Mikroskopis' ? 'Mikroskopis' : 'TCM',
+			testMethod: methodOf(data.period) === 'TCM' ? 'TCM' : 'Mikroskopis',
+			period: data.period,
+			evaluationMonth: data.period === 'tambahan' ? Number(data.evaluation_month) : undefined,
 			collectedAt,
-			storage: text('storage') === 'fridge' ? 'refrigerator' : 'suhu_ruangan',
+			storage: data.storage === 'fridge' ? 'refrigerator' : 'suhu_ruangan',
 			originFacility: ORIGIN_FACILITY,
-			examiningFacility,
-			notes: text('notes').slice(0, 300) || undefined
+			examiningFacility: data.facility,
+			notes: data.notes.trim() || undefined
 		});
-		if (!added) return fail(409, { message: 'Sampel pasien untuk kategori ini sudah terdaftar.' });
+		if (!added) {
+			return setError(form, 'category', 'Sampel pasien untuk kategori ini sudah terdaftar.', {
+				status: 409
+			});
+		}
 
-		PATIENTS[patientCode] ??= {
-			name,
-			age: Math.floor((Date.now() - birth) / (365.25 * 24 * 60 * 60 * 1000))
-		};
 		redirect(
 			303,
-			resolve('/(app)/sampel/[patient]/[category]/qr', { patient: patientCode, category })
+			resolve('/(app)/sampel/[patient]/[category]/qr', { patient: patient.code, category })
 		);
 	}
 };

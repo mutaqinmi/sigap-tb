@@ -6,8 +6,9 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import BottomBar from '#lib/components/BottomBar.svelte';
 	import Button from '#lib/components/Button.svelte';
-	import { CATEGORIES, MTB_OPTIONS, QUANTITY_OPTIONS, RIFAMPICIN_OPTIONS } from '#lib/specimens.ts';
+	import { CATEGORIES, QUANTITY_OPTIONS, RIFAMPICIN_OPTIONS } from '#lib/specimens.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -35,36 +36,35 @@
 		options.find((option) => option.value === value)?.label ?? '-';
 
 	// The result is shown exactly as entered, without any conclusion about the disease
-	const mtb = $derived(labelOf(MTB_OPTIONS, data.result.mtb));
-
 	// The last value tells whether the field shares its row
 	const fields = $derived<[string, string, boolean?][]>([
-		['ID Pasien', data.specimen.patientCode, true],
+		['ID Pasien', data.specimen.nik],
 		['Nama Pasien', data.patient?.name ?? '-', true],
 		['Usia Pasien', data.patient ? `${data.patient.age} tahun` : '-', true],
 		['Metode Uji', data.specimen.testMethod, true],
-		['Kategori Sampel', CATEGORIES.find((item) => item.value === data.specimen.category)!.label],
+		[
+			'Kategori Sampel',
+			CATEGORIES.find((item) => item.value === data.specimen.category)!.label,
+			true
+		],
 		['Tanggal Pengambilan Sampel', date.format(data.specimen.collectedAt)],
 		['Waktu Pengambilan Sampel', clock(data.specimen.collectedAt)],
 		['Faskes Asal', data.specimen.originFacility],
 		['Faskes Pemeriksa', data.specimen.examiningFacility],
 		['Tanggal Pemeriksaan Sampel', date.format(data.result.examinedAt)],
 		['Waktu Pemeriksaan Sampel', clock(data.result.examinedAt)],
-		['Mycobacterium Tuberculosis', mtb],
-		...(data.result.mtb === 'terdeteksi'
-			? ([
-					['Kuantitas', labelOf(QUANTITY_OPTIONS, data.result.quantity)],
-					['Resistensi Rifampisin', labelOf(RIFAMPICIN_OPTIONS, data.result.rifampicin)]
-				] as [string, string][])
-			: []),
+		['Penanggungjawab Lab', data.result.supervisor],
 		['Hasil Alat', data.result.fileName ?? 'Tidak ada file'],
-		['Penanggungjawab Lab', data.result.supervisor]
+		['Kuantitas', labelOf(QUANTITY_OPTIONS, data.result.quantity)],
+		['Resistensi Rifampisin', labelOf(RIFAMPICIN_OPTIONS, data.result.rifampicin)]
 	]);
 </script>
 
 <svelte:head><title>Draf Hasil Pemeriksaan · Sigap-TB</title></svelte:head>
 
-<div class="relative mx-auto max-w-md">
+<div
+	class="relative mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col md:max-w-xl lg:max-w-2xl"
+>
 	<header class="relative flex h-11 items-center justify-center">
 		<a
 			href={resolve('/(app)/sampel')}
@@ -104,10 +104,10 @@
 		<h2 class="px-2.5 py-1.5 text-sm font-semibold">Hasil Pemeriksaan</h2>
 		<div class="rounded-[5px] border border-[#eaeaea] bg-white p-3.5">
 			<div class="mb-4 flex items-center gap-4">
-				<img src={page.data.qr} alt="QR sampel {data.specimen.patientCode}" class="size-20" />
+				<img src={page.data.qr} alt="QR sampel {data.specimen.code}" class="size-20" />
 				<div>
-					<p class="text-lg font-semibold">{data.specimen.patientCode}</p>
-					<p class="text-sm text-primary">MTB: {mtb}</p>
+					<p class="text-lg font-semibold">{data.patient?.name ?? data.specimen.nik}</p>
+					<p class="text-sm text-primary">{data.specimen.code}</p>
 				</div>
 			</div>
 			<dl class="grid grid-cols-2 gap-x-3 gap-y-3">
@@ -127,41 +127,45 @@
 		</div>
 	</section>
 
-	{#if form && 'message' in form}
-		<p role="alert" class="mt-3 text-sm text-red-700">{form.message}</p>
-	{/if}
+	<div class="pb-6">
+		{#if form && 'message' in form}
+			<p role="alert" class="mt-3 text-sm text-red-700">{form.message}</p>
+		{/if}
+	</div>
 
-	{#if sent}
-		<Button class="mt-6" onclick={() => goto(resolve('/(app)/[section]', { section: 'beranda' }))}>
-			Kembali ke Beranda
-		</Button>
-	{:else}
-		<form
-			method="POST"
-			action="?/approve"
-			class="mt-6"
-			use:enhance={() => {
-				pending = true;
-				return async ({ result, update }) => {
-					await update();
-					pending = false;
-					toast = result.type === 'success';
-					window.scrollTo({ top: 0, behavior: 'smooth' });
-				};
-			}}
-		>
-			<Button type="submit" disabled={pending}>Sahkan dan Kirim ke Peninjau</Button>
+	<BottomBar>
+		{#if sent}
+			<Button onclick={() => goto(resolve('/(app)/[section]', { section: 'beranda' }))}>
+				Kembali ke Beranda
+			</Button>
+		{:else}
 			<Button
 				type="button"
 				variant="outline"
-				class="mt-3 border-2"
+				class="w-1/3! shrink-0 border-2"
 				disabled={pending}
 				onclick={edit}
 			>
 				Sunting
 			</Button>
-		</form>
-	{/if}
+			<form
+				method="POST"
+				action="?/approve"
+				class="flex-1"
+				use:enhance={() => {
+					pending = true;
+					return async ({ result, update }) => {
+						await update();
+						pending = false;
+						toast = result.type === 'success';
+						window.scrollTo({ top: 0, behavior: 'smooth' });
+					};
+				}}
+			>
+				<Button type="submit" disabled={pending}>Sahkan dan Kirim</Button>
+			</form>
+		{/if}
+	</BottomBar>
 </div>
 
 <style>

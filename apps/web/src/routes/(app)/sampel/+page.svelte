@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowLeft, Plus } from '@lucide/svelte';
+	import { Plus } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Button from '#lib/components/Button.svelte';
@@ -11,17 +11,8 @@
 
 <svelte:head><title>Daftar Spesimen · Sigap-TB</title></svelte:head>
 
-<div class="mx-auto max-w-md">
-	<header class="relative flex h-11 items-center justify-center">
-		<a
-			href={resolve('/(app)/[section]', { section: 'beranda' })}
-			aria-label="Kembali"
-			class="absolute left-0 flex size-11 items-center justify-center text-primary"
-		>
-			<ArrowLeft size={22} />
-		</a>
-		<h1 class="text-xl font-semibold">Daftar Spesimen</h1>
-	</header>
+<div class="mx-auto max-w-md md:max-w-2xl lg:max-w-4xl">
+	<h1 class="flex h-11 items-center justify-center text-xl font-semibold">Daftar Spesimen</h1>
 
 	<Button
 		variant="outline"
@@ -31,13 +22,13 @@
 		<Plus size={18} /> Ajukan Sampel Baru
 	</Button>
 
-	<ul class="mt-4 grid gap-4">
+	<ul class="mt-4 grid gap-4 md:grid-cols-2">
 		{#each data.specimens as specimen, index (specimen.id)}
 			<li class="item" style:animation-delay="{index * 40}ms">
 				<SpecimenCard {specimen} />
 			</li>
 		{:else}
-			<li class="text-center text-sm text-muted">Belum ada sampel.</li>
+			<li class="col-span-full text-center text-sm text-muted">Belum ada sampel.</li>
 		{/each}
 	</ul>
 </div>

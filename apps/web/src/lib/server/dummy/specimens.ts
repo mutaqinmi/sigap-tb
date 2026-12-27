@@ -21,6 +21,7 @@ export const DUMMY_SPECIMENS: SpecimenDetail[] = [
 		id: '1',
 		code: 'SW-7K3Q9D',
 		patientCode: 'P-0712A',
+		nik: '9901011503940001',
 		category: 'sewaktu',
 		status: 'dikumpulkan',
 		collectedAt: minutesAgo(19.5 * 60)
@@ -30,6 +31,7 @@ export const DUMMY_SPECIMENS: SpecimenDetail[] = [
 		id: '2',
 		code: 'PG-4M8T2X',
 		patientCode: 'P-0711A',
+		nik: '9901012208810002',
 		category: 'pagi',
 		status: 'proses_uji',
 		collectedAt: minutesAgo(8 * 60),
@@ -41,6 +43,7 @@ export const DUMMY_SPECIMENS: SpecimenDetail[] = [
 		id: '3',
 		code: 'SW-9RHF6C',
 		patientCode: 'P-0711A',
+		nik: '9901012208810002',
 		category: 'sewaktu',
 		status: 'selesai',
 		collectedAt: minutesAgo(30 * 60),
@@ -49,7 +52,7 @@ export const DUMMY_SPECIMENS: SpecimenDetail[] = [
 		result: {
 			examinedAt: minutesAgo(26 * 60),
 			supervisor: 'dr. Contoh Dua',
-			mtb: 'tidak terdeteksi',
+			fileName: 'hasil_alat.pdf',
 			approvedAt: minutesAgo(25 * 60)
 		}
 	},
@@ -58,6 +61,7 @@ export const DUMMY_SPECIMENS: SpecimenDetail[] = [
 		id: '4',
 		code: 'PG-3BNW5Y',
 		patientCode: 'P-0710B',
+		nik: '9901020507990003',
 		category: 'pagi',
 		status: 'diuji',
 		collectedAt: minutesAgo(12 * 60),
@@ -69,6 +73,7 @@ export const DUMMY_SPECIMENS: SpecimenDetail[] = [
 		id: '5',
 		code: 'SW-6CXD2V',
 		patientCode: 'P-0710B',
+		nik: '9901020507990003',
 		category: 'sewaktu',
 		status: 'tidak_layak',
 		collectedAt: minutesAgo(26 * 60),

@@ -61,7 +61,7 @@
 		</div>
 		<figure class="text-center text-xs font-bold">
 			<img src={data.qr} alt="QR Code sampel" class="size-20" />
-			<figcaption class="mt-1">{data.patientCode}</figcaption>
+			<figcaption class="mt-1">{data.code}</figcaption>
 		</figure>
 	</div>
 

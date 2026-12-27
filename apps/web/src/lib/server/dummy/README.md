@@ -7,6 +7,8 @@ All fake data of the web app lives in this folder. Synthetic data only.
 | accounts.ts, session.ts | Login API                      |
 | passwordReset.ts        | Password reset API             |
 | specimens.ts            | Specimen API                   |
+| patients.ts             | Patient API                    |
+| screening.ts            | Patient screening API          |
 | facilities.ts           | Facility of the signed in user |
 | staff.ts                | Staff API                      |
 | scans.ts                | Scan log API                   |
