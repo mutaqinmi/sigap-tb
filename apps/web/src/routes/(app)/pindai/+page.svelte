@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowLeft, Camera } from '@lucide/svelte';
+	import { ArrowLeft, Upload } from '@lucide/svelte';
 	import { onMount, tick } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
@@ -8,12 +8,12 @@
 	import { parseSpecimenQr } from '#lib/qr.ts';
 
 	let video: HTMLVideoElement;
+	let box: HTMLDivElement;
 	let photoInput: HTMLInputElement;
 	let sender: HTMLFormElement;
 	let scanner: import('qr-scanner').default | undefined;
 
-	let patient = $state('');
-	let category = $state('');
+	let code = $state('');
 	let live = $state(false);
 	let busy = false;
 	let message = $state('');
@@ -28,13 +28,14 @@
 			if (closed) return;
 			scanner = new QrScanner(video, (result) => void handle(result.data), {
 				preferredCamera: 'environment',
+				calculateScanRegion: scanRegion,
 				returnDetailedScanResult: true
 			});
 			try {
 				await scanner.start();
 				live = true;
 			} catch {
-				message = 'Kamera tidak bisa dibuka. Tekan tombol kamera untuk memotret QR.';
+				message = 'Kamera tidak bisa dibuka. Tekan Unggah gambar untuk memilih foto QR.';
 			}
 			// The page may have been left while the camera was still starting
 			if (closed) scanner.destroy();
@@ -47,6 +48,22 @@
 		};
 	});
 
+	// The camera picture is cropped to fill the screen, so the box on screen is converted
+	// to camera pixels. A small margin forgives a QR that is not exactly inside it.
+	function scanRegion(source: HTMLVideoElement) {
+		const { videoWidth, videoHeight, clientWidth, clientHeight } = source;
+		const scale = Math.max(clientWidth / videoWidth, clientHeight / videoHeight);
+		const size = Math.round(Math.min((box.offsetWidth / scale) * 1.1, videoWidth, videoHeight));
+		return {
+			x: Math.round((videoWidth - size) / 2),
+			y: Math.round((videoHeight - size) / 2),
+			width: size,
+			height: size,
+			downScaledWidth: Math.min(size, 600),
+			downScaledHeight: Math.min(size, 600)
+		};
+	}
+
 	async function handle(text: string) {
 		if (busy) return;
 		const found = parseSpecimenQr(text);
@@ -56,8 +73,7 @@
 		}
 		busy = true;
 		message = '';
-		patient = found.patientCode;
-		category = found.category;
+		code = found;
 		await tick();
 		sender.requestSubmit();
 	}
@@ -70,7 +86,7 @@
 			const result = await QrScanner.scanImage(file, { returnDetailedScanResult: true });
 			await handle(result.data);
 		} catch {
-			message = 'QR tidak terbaca. Coba foto ulang lebih dekat.';
+			message = 'QR tidak terbaca. Pilih gambar lain yang lebih jelas.';
 		}
 		photoInput.value = '';
 	}
@@ -78,7 +94,7 @@
 
 <svelte:head><title>Pindai QR Spesimen · Sigap-TB</title></svelte:head>
 
-<div class="-mx-5 -my-6 flex h-dvh flex-col md:mx-auto md:max-w-md lg:my-0 lg:h-[80dvh]">
+<div class="-mx-5 -my-6 flex h-dvh flex-col md:mx-auto md:max-w-2xl lg:my-0 lg:h-[80dvh]">
 	<header class="relative flex h-18 shrink-0 items-center justify-center">
 		<a
 			href={resolve('/(app)/[section]', { section: 'beranda' })}
@@ -94,7 +110,8 @@
 		<video bind:this={video} class="size-full object-cover" playsinline muted></video>
 
 		<div
-			class="pointer-events-none absolute top-[42%] left-1/2 size-44 -translate-x-1/2 -translate-y-1/2"
+			bind:this={box}
+			class="pointer-events-none absolute top-1/2 left-1/2 aspect-square w-[min(78%,22rem,48dvh)] -translate-x-1/2 -translate-y-1/2"
 			aria-hidden="true"
 		>
 			{#each ['top-0 left-0 border-t-4 border-l-4 rounded-tl-3xl', 'top-0 right-0 border-t-4 border-r-4 rounded-tr-3xl', 'bottom-0 left-0 border-b-4 border-l-4 rounded-bl-3xl', 'bottom-0 right-0 border-b-4 border-r-4 rounded-br-3xl'] as corner (corner)}
@@ -115,17 +132,20 @@
 
 		<button
 			type="button"
-			aria-label="Foto QR"
 			onclick={() => photoInput.click()}
-			class="absolute bottom-10 left-1/2 flex size-15 -translate-x-1/2 cursor-pointer items-center justify-center rounded-full border-2 border-white text-white transition active:scale-90"
+			class="absolute right-4 bottom-5 flex cursor-pointer flex-col items-center gap-1.5 text-xs font-semibold text-white transition active:scale-90"
 		>
-			<Camera size={22} />
+			<span
+				class="flex size-14 items-center justify-center rounded-full border-2 border-white bg-black/40"
+			>
+				<Upload size={24} />
+			</span>
+			Unggah gambar
 		</button>
 		<input
 			bind:this={photoInput}
 			type="file"
 			accept="image/*"
-			capture="environment"
 			class="hidden"
 			onchange={readPhoto}
 		/>
@@ -143,8 +163,7 @@
 			setTimeout(() => (busy = false), 2000);
 		}}
 >
-	<input type="hidden" name="patient" value={patient} />
-	<input type="hidden" name="category" value={category} />
+	<input type="hidden" name="code" value={code} />
 </form>
 
 <style>

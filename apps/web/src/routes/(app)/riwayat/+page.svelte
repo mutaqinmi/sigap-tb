@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowLeft, ChevronRight, ListFilter } from '@lucide/svelte';
+	import { ChevronRight, ListFilter } from '@lucide/svelte';
 	import { flip } from 'svelte/animate';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade } from 'svelte/transition';
@@ -34,6 +34,9 @@
 
 	const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'Asia/Jakarta' });
 
+	const categoryOf = (item: SpecimenDetail) =>
+		CATEGORIES.find((option) => option.value === item.category)?.label;
+
 	const hrefOf = (item: SpecimenDetail) =>
 		resolve(
 			needsCheck(item.status)
@@ -50,17 +53,8 @@
 
 <svelte:head><title>Riwayat Lab · Sigap-TB</title></svelte:head>
 
-<div class="mx-auto max-w-md">
-	<header class="relative flex h-11 items-center justify-center">
-		<a
-			href={resolve('/(app)/[section]', { section: 'beranda' })}
-			aria-label="Kembali"
-			class="absolute left-0 flex size-11 items-center justify-center text-primary"
-		>
-			<ArrowLeft size={22} />
-		</a>
-		<h1 class="text-xl font-semibold">Riwayat Lab</h1>
-	</header>
+<div class="mx-auto max-w-md md:max-w-2xl lg:max-w-4xl">
+	<h1 class="flex h-11 items-center justify-center text-xl font-semibold">Riwayat Lab</h1>
 
 	<nav class="relative mt-3 grid grid-cols-2" aria-label="Jenis riwayat">
 		{#each tabs as tab (tab.label)}
@@ -98,7 +92,7 @@
 	</button>
 
 	{#key report}
-		<ul class="mt-4 grid gap-4" in:fade={{ duration }}>
+		<ul class="mt-4 grid gap-4 md:grid-cols-2" in:fade={{ duration }}>
 			{#each items as item (item.id)}
 				<li animate:flip={{ duration }} in:fade={{ duration }}>
 					<a
@@ -113,13 +107,16 @@
 							<span class="block text-sm text-muted">
 								{date.format(item.collectedAt)} · {item.testMethod}
 							</span>
+							<span class="block text-xs font-medium text-muted">{categoryOf(item)}</span>
 							<span class={['block text-xs', statusOf(item).color]}>{statusOf(item).label}</span>
 						</span>
 						<ChevronRight size={20} class="shrink-0 text-primary" />
 					</a>
 				</li>
 			{:else}
-				<li class="py-10 text-center text-sm text-muted">Tidak ada sampel yang cocok.</li>
+				<li class="col-span-full py-10 text-center text-sm text-muted">
+					Tidak ada sampel yang cocok.
+				</li>
 			{/each}
 		</ul>
 	{/key}

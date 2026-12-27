@@ -1,5 +1,5 @@
 import type { SpecimenDetail } from '#lib/specimens.ts';
-import { DUMMY_SPECIMENS, findSpecimen } from './specimens.ts';
+import { findSpecimen } from './specimens.ts';
 
 // Newest first. Stands in for the scan log of today, kept in memory until the server restarts.
 const scanned = [
@@ -10,9 +10,6 @@ const scanned = [
 
 export const scannedToday = () =>
 	scanned.map(([patient, category]) => ({ ...findSpecimen(patient, category)! }));
-
-export const specimensOf = (patient: string) =>
-	DUMMY_SPECIMENS.filter((item) => item.patientCode === patient);
 
 export function recordScan(specimen: SpecimenDetail) {
 	// Scanning a sample at the examining facility means it has arrived

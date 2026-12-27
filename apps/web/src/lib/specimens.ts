@@ -51,6 +51,8 @@ export type LabResult = {
 };
 
 export type SpecimenDetail = Specimen & {
+	// Printed on the pot and stored in its QR
+	code: string;
 	testMethod: 'TCM' | 'Mikroskopis';
 	collectedAt: number;
 	storage: StorageMethod;
