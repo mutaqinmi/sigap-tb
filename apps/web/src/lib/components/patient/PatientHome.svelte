@@ -25,11 +25,13 @@
 		</div>
 		<a
 			href={resolve('/(app)/[section]', { section: 'notifikasi' })}
-			aria-label="Notifikasi, ada yang baru"
+			aria-label={data.hasUnread ? 'Notifikasi, ada yang baru' : 'Notifikasi'}
 			class="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-[#f3f5f4] transition active:scale-90"
 		>
 			<Bell size={20} />
-			<span class="absolute top-2 right-2 size-2.5 rounded-full bg-[#eb5a36]"></span>
+			{#if data.hasUnread}
+				<span class="absolute top-2 right-2 size-2.5 rounded-full bg-[#eb5a36]"></span>
+			{/if}
 		</a>
 	</header>
 

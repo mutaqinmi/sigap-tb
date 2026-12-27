@@ -1,4 +1,5 @@
 import { getHealthData } from './patientHealth.ts';
+import { hasUnread } from './patientNotifications.ts';
 
 // Synthetic data only. Changes live in memory until the server restarts.
 const takenOn = new Map<string, string>();
@@ -11,6 +12,7 @@ const today = () =>
 
 export const patientHome = (username: string) => ({
 	diagnosis: 'TB Paru',
+	hasUnread: hasUnread(username),
 	hasHealthData: getHealthData(username) !== null,
 	medication: {
 		name: 'OAT Combo 3 Tablet',

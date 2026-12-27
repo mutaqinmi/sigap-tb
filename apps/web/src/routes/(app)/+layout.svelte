@@ -12,7 +12,8 @@
 	const focused = $derived(
 		page.route.id?.startsWith('/(app)/sampel/') ||
 			page.route.id === '/(app)/pindai' ||
-			page.route.id === '/(app)/data-kesehatan'
+			page.route.id === '/(app)/data-kesehatan' ||
+			page.route.id === '/(app)/notifikasi'
 	);
 
 	// The patient reaches the assistant from a floating button instead of the menu
