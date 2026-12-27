@@ -5,6 +5,7 @@
 	import Card from '#lib/components/Card.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import ManualCodeForm from '#lib/components/ManualCodeForm.svelte';
+	import PatientHome from '#lib/components/patient/PatientHome.svelte';
 	import SpecimenCard from '#lib/components/SpecimenCard.svelte';
 	import SpecimenPot from '#lib/components/SpecimenPot.svelte';
 	import type { PageProps } from './$types';
@@ -18,7 +19,9 @@
 
 <svelte:head><title>Beranda · Sigap-TB</title></svelte:head>
 
-{#if data.scans && data.codeForm}
+{#if data.patient}
+	<PatientHome data={data.patient} />
+{:else if data.scans && data.codeForm}
 	<div class="mx-auto max-w-md md:max-w-2xl lg:max-w-4xl">
 		<h1 class="text-center text-xl font-semibold">Pindai QR Spesimen</h1>
 

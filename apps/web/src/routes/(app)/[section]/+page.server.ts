@@ -14,7 +14,13 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const { user } = await parent();
 	const item = NAVIGATION[user.role].find((entry) => entry.slug === params.section);
 
-	const title = item?.label ?? (user.role === 'pasien' ? PATIENT_PAGES[params.section] : undefined);
+	const extra =
+		user.role === 'pasien'
+			? PATIENT_PAGES[params.section]
+			: user.role === 'programer_tb' && params.section === 'kelola-akses'
+				? 'Kelola Akun Akses'
+				: undefined;
+	const title = item?.label ?? extra;
 
 	if (!title) error(404, 'Halaman tidak ditemukan');
 

@@ -1,3 +1,7 @@
+import { getHealthData } from './patientHealth.ts';
+import { hasUnread } from './patientNotifications.ts';
+import { PROFILES } from './profiles.ts';
+
 // Synthetic data only. Changes live in memory until the server restarts.
 const takenOn = new Map<string, string>();
 
@@ -8,9 +12,10 @@ const today = () =>
 	);
 
 export const patientHome = (username: string) => ({
+	name: PROFILES[username].fullName,
 	diagnosis: 'TB Paru',
-	// The health data form will set this once it exists
-	hasHealthData: false,
+	hasUnread: hasUnread(username),
+	hasHealthData: getHealthData(username) !== null,
 	medication: {
 		name: 'OAT Combo 3 Tablet',
 		time: '07.00',
