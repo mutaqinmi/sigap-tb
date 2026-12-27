@@ -1,14 +1,13 @@
 import { redirect } from '@sveltejs/kit';
-import { endSession, findAccount, getSessionUser } from '#lib/server/dummy/session.ts';
+import { profileView } from '#lib/server/dummy/profileView.ts';
+import { endSession, getSessionUser } from '#lib/server/dummy/session.ts';
 import type { Actions, PageServerLoad } from './$types';
-import { PROFILES } from '#lib/server/dummy/profiles.ts';
 
 export const load: PageServerLoad = ({ cookies }) => {
-	const account = findAccount(getSessionUser(cookies)?.username ?? '');
-	if (!account) redirect(303, '/login');
+	const profile = profileView(getSessionUser(cookies)?.username ?? '');
+	if (!profile) redirect(303, '/login');
 
-	// Only these fields go to the browser, never the password
-	return { profile: { ...PROFILES[account.username], email: account.email } };
+	return { profile };
 };
 
 export const actions: Actions = {
