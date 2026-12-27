@@ -1,13 +1,18 @@
 <script lang="ts">
 	import { ArrowLeft, Check } from '@lucide/svelte';
+	import { onMount, untrack } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import BottomBar from '#lib/components/BottomBar.svelte';
 	import Button from '#lib/components/Button.svelte';
+	import DraftNotice from '#lib/components/DraftNotice.svelte';
+	import LeaveGuard from '#lib/components/LeaveGuard.svelte';
 	import SampleSummary from '#lib/components/SampleSummary.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
+	import { dropDraft, readDraft, saveDraft } from '#lib/drafts.ts';
 	import { ELIGIBILITY_CHECKS } from '#lib/specimens.ts';
 	import type { PageProps, SubmitFunction } from './$types';
 
@@ -15,13 +20,39 @@
 
 	let sheet = $state(false);
 	let pending = $state(false);
+	let checked = $state<string[]>([]);
+	// Kept here so closing the sheet does not throw away what was typed
+	let reason = $state('');
+	let restored = $state(false);
+	let sent = false;
+
+	const draftKey = untrack(() => `${data.user.username}:check:${page.url.pathname}`);
+	type Draft = { checked: string[]; reason: string };
+
+	onMount(() => {
+		const draft = readDraft<Draft>(draftKey);
+		if (!draft) return;
+		({ checked, reason } = draft);
+		restored = true;
+	});
+
+	function clear() {
+		dropDraft(draftKey);
+		checked = [];
+		reason = '';
+		restored = false;
+	}
 
 	const duration = $derived(prefersReducedMotion.current ? 0 : 250);
 
 	// Keeps the ticked boxes after an error and blocks double taps
 	const submit: SubmitFunction = () => {
 		pending = true;
-		return async ({ update }) => {
+		return async ({ result, update }) => {
+			if (result.type === 'redirect') {
+				sent = true;
+				dropDraft(draftKey);
+			}
 			await update({ reset: false });
 			pending = false;
 		};
@@ -42,6 +73,10 @@
 		<h1 class="text-xl font-semibold">Pindai QR Sampel</h1>
 	</header>
 
+	{#if restored}
+		<div class="mb-3"><DraftNotice onremove={clear} /></div>
+	{/if}
+
 	<SampleSummary specimen={data.specimen} />
 
 	<form id="accept" method="POST" action="?/accept" use:enhance={submit} class="mt-5 pb-6">
@@ -57,6 +92,7 @@
 								type="checkbox"
 								name="check"
 								value={item}
+								bind:group={checked}
 								class="peer size-5 cursor-pointer appearance-none rounded-xs border border-[#767676] bg-white transition-colors checked:border-primary checked:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
 							/>
 							<span
@@ -101,6 +137,7 @@
 				name="reason"
 				rows="4"
 				maxlength="300"
+				bind:value={reason}
 				placeholder="Tulis alasan ketidaklayakan pemeriksaan."
 				class="mt-1.5 w-full resize-none rounded-field border border-line p-3 focus:border-primary focus:outline-none"
 			></textarea>
@@ -118,3 +155,9 @@
 		</button>
 	</form>
 </Sheet>
+
+<LeaveGuard
+	active={() => !sent && (checked.length > 0 || reason.trim() !== '')}
+	onsave={() => saveDraft<Draft>(draftKey, { checked: [...checked], reason })}
+	ondiscard={() => dropDraft(draftKey)}
+/>

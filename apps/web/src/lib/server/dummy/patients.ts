@@ -62,7 +62,7 @@ export const PATIENTS: Patient[] = [
 export const findPatient = (nik: string) => PATIENTS.find((item) => item.nik === nik);
 
 export const searchPatients = (digits: string) =>
-	PATIENTS.filter((item) => item.nik.startsWith(digits)).slice(0, 5);
+	PATIENTS.filter((item) => item.nik.startsWith(digits)).slice(0, 4);
 
 export const ageOf = (patient: Patient) =>
 	Math.floor((Date.now() - Date.parse(patient.birthDate)) / (365.25 * 24 * 60 * 60 * 1000));

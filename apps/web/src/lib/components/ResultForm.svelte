@@ -1,10 +1,15 @@
 <script lang="ts">
 	import { Calendar, Clock } from '@lucide/svelte';
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { page } from '$app/state';
 	import { superForm, type Infer, type SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
 	import BottomBar from '#lib/components/BottomBar.svelte';
 	import Button from '#lib/components/Button.svelte';
+	import Dialog from '#lib/components/Dialog.svelte';
+	import DraftNotice from '#lib/components/DraftNotice.svelte';
+	import LeaveGuard from '#lib/components/LeaveGuard.svelte';
+	import { dropDraft, readDraft, saveDraft } from '#lib/drafts.ts';
 	import FieldError from '#lib/components/FieldError.svelte';
 	import FieldSelect from '#lib/components/FieldSelect.svelte';
 	import FilePicker from '#lib/components/FilePicker.svelte';
@@ -17,14 +22,49 @@
 		supervisors: string[];
 		today: string;
 		savedFile?: string;
+		username: string;
 	};
 
-	let { data, patientId, supervisors, today, savedFile }: Props = $props();
+	let { data, patientId, supervisors, today, savedFile, username }: Props = $props();
+
+	const initial = untrack(() => ({ ...data.data }));
+	const draftKey = untrack(() => `${username}:result:${page.url.pathname}`);
+
+	let restored = $state(false);
+	let confirmReset = $state(false);
+	let sent = false;
 
 	const { form, errors, message, submitting, enhance, reset } = superForm(
 		untrack(() => data),
-		{ validators: zod4Client(resultSchema), resetForm: false }
+		{
+			validators: zod4Client(resultSchema),
+			resetForm: false,
+			onResult({ result }) {
+				if (result.type !== 'redirect') return;
+				sent = true;
+				dropDraft(draftKey);
+			}
+		}
 	);
+
+	const FIELDS = ['date', 'time', 'supervisor', 'quantity', 'rifampicin', 'notes'] as const;
+	const dirty = () => Boolean($form.file) || FIELDS.some((name) => $form[name] !== initial[name]);
+
+	onMount(() => {
+		const draft = readDraft<typeof $form>(draftKey);
+		if (!draft) return;
+		$form = { ...draft };
+		restored = true;
+	});
+
+	function clear() {
+		dropDraft(draftKey);
+		reset();
+		// A new file is not part of the data that reset() restores
+		$form.file = undefined;
+		restored = false;
+		confirmReset = false;
+	}
 
 	const longDate = $derived(
 		$form.date
@@ -58,6 +98,9 @@
 	use:enhance
 >
 	<div class="pb-6">
+		{#if restored}
+			<div class="mb-3"><DraftNotice onremove={clear} /></div>
+		{/if}
 		<section class="rounded-lg border border-[#eaeaea] bg-[#f6f6f6] p-0.75">
 			<h2 class="px-2.5 py-1.5 text-sm font-semibold">Input Hasil Pemeriksaan</h2>
 			<div class="grid gap-4 rounded-[5px] border border-[#eaeaea] bg-white p-2.5">
@@ -118,7 +161,7 @@
 						bind:file={() => $form.file ?? null, (value) => ($form.file = value ?? undefined)}
 					/>
 					{#if savedFile && !$form.file}
-						<p class="mt-1 text-xs break-all text-neutral-400 italic">
+						<p class="mt-1 text-xs text-neutral-400 italic">
 							Tersimpan: {savedFile}. Unggah file baru untuk mengganti.
 						</p>
 					{/if}
@@ -165,13 +208,26 @@
 			variant="outline"
 			class="w-1/3! shrink-0 border-2"
 			disabled={$submitting}
-			onclick={() => reset()}
+			onclick={() => (dirty() ? (confirmReset = true) : clear())}
 		>
 			Reset
 		</Button>
 		<Button type="submit" disabled={$submitting}>Simpan dan Kirim</Button>
 	</BottomBar>
 </form>
+
+<LeaveGuard
+	active={() => !sent && dirty()}
+	onsave={() => saveDraft(draftKey, { ...$form })}
+	ondiscard={() => dropDraft(draftKey)}
+/>
+
+<Dialog open={confirmReset} label="Kosongkan isian?" onclose={() => (confirmReset = false)}>
+	<h2 class="text-lg font-bold">Kosongkan isian?</h2>
+	<p class="mt-1 text-sm text-muted">Perubahan pada formulir hasil ini akan hilang.</p>
+	<Button class="mt-5" onclick={() => (confirmReset = false)}>Batal</Button>
+	<Button variant="outline" class="mt-3 border-2" onclick={clear}>Kosongkan</Button>
+</Dialog>
 
 <style>
 	@media (prefers-reduced-motion: no-preference) {

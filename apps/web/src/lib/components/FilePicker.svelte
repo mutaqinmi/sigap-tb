@@ -17,9 +17,15 @@
 	const duration = $derived(prefersReducedMotion.current ? 0 : 200);
 	const size = $derived(file ? `${Math.max(1, Math.round(file.size / 1024))} KB` : '');
 
-	// Clearing the state from the parent also empties the real input
+	// Keeps the real input, which is what gets sent, equal to the state. The parent can clear
+	// the file, or restore it from a draft.
 	$effect(() => {
 		if (!file) input.value = '';
+		else if (input.files?.[0] !== file) {
+			const transfer = new DataTransfer();
+			transfer.items.add(file);
+			input.files = transfer.files;
+		}
 	});
 
 	function pick(files: FileList | null | undefined) {
@@ -45,7 +51,7 @@
 	}
 </script>
 
-<div data-invalid={error ? '' : undefined}>
+<div class="min-w-0" data-invalid={error ? '' : undefined}>
 	<span class="text-xs font-semibold text-neutral-500 uppercase">Hasil alat</span>
 	<input
 		bind:this={input}
@@ -62,8 +68,8 @@
 			class="relative mt-1.5 flex items-center gap-3 rounded-[10px] border-2 border-[#e8e8e8] p-4"
 		>
 			<img src={pdfIcon} alt="" width="40" height="40" class="size-10 shrink-0" />
-			<div class="min-w-0 pr-8">
-				<p class="truncate text-xs font-semibold">{file.name}</p>
+			<div class="min-w-0 flex-1 pr-8">
+				<p class="truncate text-xs font-semibold" title={file.name}>{file.name}</p>
 				<p class="flex flex-wrap items-center gap-x-2 text-xs text-neutral-400">
 					{size} dari {size}
 					<span class="flex items-center gap-1 font-semibold text-neutral-500">

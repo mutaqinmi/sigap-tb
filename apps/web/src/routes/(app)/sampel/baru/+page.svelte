@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { ArrowLeft, Check, ChevronRight, Snowflake, Thermometer } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -9,10 +9,13 @@
 	import BottomBar from '#lib/components/BottomBar.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import DateField from '#lib/components/DateField.svelte';
+	import DraftNotice from '#lib/components/DraftNotice.svelte';
 	import ExperienceQuestions from '#lib/components/ExperienceQuestions.svelte';
 	import FieldError from '#lib/components/FieldError.svelte';
 	import FieldSelect from '#lib/components/FieldSelect.svelte';
+	import LeaveGuard from '#lib/components/LeaveGuard.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
+	import { dropDraft, readDraft, saveDraft } from '#lib/drafts.ts';
 	import { ANSWERS, methodOf, PERIODS, SCREENING_QUESTIONS } from '#lib/sampleForm.ts';
 	import { STEP_SCHEMAS } from '#lib/schemas/sample.ts';
 	import { CATEGORIES } from '#lib/specimens.ts';
@@ -55,6 +58,11 @@
 	let picked = $state('');
 	let facilityError = $state('');
 	let request: AbortController | undefined;
+	let restored = $state(false);
+	let sent = false;
+
+	const initial = untrack(() => ({ ...data.form.data }));
+	const draftKey = untrack(() => `${data.user.username}:sample`);
 
 	const { form, errors, submitting, enhance, validateForm, options } = superForm(
 		untrack(() => data.form),
@@ -72,12 +80,46 @@
 				}
 				if (result.valid) show(step + 1);
 			},
+			onResult({ result }) {
+				if (result.type !== 'redirect') return;
+				sent = true;
+				dropDraft(draftKey);
+			},
 			// Goes back to the step that has the message
 			onUpdated({ form: updated }) {
 				if (updated.errors.nik) show(0);
 			}
 		}
 	);
+
+	const dirty = () =>
+		Object.entries($form).some(([name, value]) => value !== initial[name as keyof typeof initial]);
+
+	type Draft = { values: typeof $form; step: number; patient: Patient | null };
+
+	const keep = () =>
+		saveDraft<Draft>(draftKey, { values: { ...$form }, step, patient: $state.snapshot(patient) });
+
+	onMount(() => {
+		const draft = readDraft<Draft>(draftKey);
+		if (!draft) return;
+		$form = { ...draft.values };
+		patient = draft.patient;
+		show(draft.step);
+		restored = true;
+	});
+
+	function clear() {
+		dropDraft(draftKey);
+		$form = { ...initial };
+		$errors = {};
+		patient = null;
+		matches = [];
+		unknown = false;
+		search = picked = '';
+		restored = false;
+		show(0);
+	}
 
 	function show(next: number) {
 		step = next;
@@ -214,6 +256,10 @@
 		</a>
 		<h1 class="text-lg font-bold">Sampel baru</h1>
 	</header>
+
+	{#if restored}
+		<DraftNotice onremove={clear} />
+	{/if}
 
 	<ol class="mt-4 grid grid-cols-3 text-center text-xs">
 		{#each STEPS as label, index (label)}
@@ -413,8 +459,8 @@
 									$errors.facility && 'border-red-600!'
 								]}
 							>
-								{$form.facility || 'Pilih faskes pemeriksa'}
-								<ChevronRight size={18} />
+								<span class="min-w-0 truncate">{$form.facility || 'Pilih faskes pemeriksa'}</span>
+								<ChevronRight size={18} class="shrink-0" />
 							</button>
 							<FieldError errors={$errors.facility} />
 						</div>
@@ -463,6 +509,8 @@
 		</BottomBar>
 	</form>
 </div>
+
+<LeaveGuard active={() => !sent && dirty()} onsave={keep} ondiscard={() => dropDraft(draftKey)} />
 
 <Sheet bind:open={sheet} label="Pilih Faskes Pemeriksa">
 	<h2 class="font-bold text-primary">Pilih Faskes Pemeriksa</h2>

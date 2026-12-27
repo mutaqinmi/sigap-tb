@@ -23,6 +23,18 @@
 @layer base {
 	body {
 		@apply bg-white font-sans text-ink antialiased;
+		/* A long word without spaces wraps instead of widening the page */
+		overflow-wrap: break-word;
+	}
+
+	/* Grid columns and fieldsets grow with their longest content unless told otherwise.
+	   Utilities such as grid-cols-2 still win over this. */
+	:where(.grid) {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	:where(fieldset, .grid > *) {
+		min-width: 0;
 	}
 }
 

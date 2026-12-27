@@ -67,6 +67,7 @@
 			supervisors={data.supervisors}
 			today={data.today}
 			savedFile={data.savedFile}
+			username={data.user.username}
 		/>
 	{:else}
 		<div class="pb-6">

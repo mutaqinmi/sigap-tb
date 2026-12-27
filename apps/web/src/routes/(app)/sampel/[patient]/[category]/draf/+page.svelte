@@ -1,22 +1,21 @@
 <script lang="ts">
-	import { ArrowLeft, Sparkles, X } from '@lucide/svelte';
-	import { prefersReducedMotion } from 'svelte/motion';
-	import { fly } from 'svelte/transition';
+	import { ArrowLeft, CircleCheck, Sparkles } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import BottomBar from '#lib/components/BottomBar.svelte';
 	import Button from '#lib/components/Button.svelte';
+	import Dialog from '#lib/components/Dialog.svelte';
 	import { CATEGORIES, QUANTITY_OPTIONS, RIFAMPICIN_OPTIONS } from '#lib/specimens.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	let pending = $state(false);
-	let toast = $state(false);
+	let success = $state(false);
+	let confirming = $state(false);
 
-	const duration = $derived(prefersReducedMotion.current ? 0 : 250);
 	const sent = $derived(Boolean(data.result.approvedAt));
 
 	function edit() {
@@ -82,24 +81,6 @@
 		<Sparkles size={14} /> Disusun agent
 	</span>
 
-	{#if toast}
-		<div
-			role="status"
-			transition:fly={{ y: -12, duration }}
-			class="absolute top-13 right-0 z-10 flex items-center gap-1 rounded-[10px] border border-primary bg-primary-soft pl-3 text-xs text-primary"
-		>
-			Draf laporan berhasil dikirim untuk ditinjau
-			<button
-				type="button"
-				aria-label="Tutup"
-				onclick={() => (toast = false)}
-				class="flex size-10 cursor-pointer items-center justify-center"
-			>
-				<X size={16} />
-			</button>
-		</div>
-	{/if}
-
 	<section class="draft rounded-lg border border-[#eaeaea] bg-[#f6f6f6] p-0.75">
 		<h2 class="px-2.5 py-1.5 text-sm font-semibold">Hasil Pemeriksaan</h2>
 		<div class="rounded-[5px] border border-[#eaeaea] bg-white p-3.5">
@@ -114,7 +95,7 @@
 				{#each fields as [label, value, half] (label)}
 					<div class={[!half && 'col-span-2']}>
 						<dt class="text-xs font-semibold text-neutral-500 uppercase">{label}</dt>
-						<dd class="text-sm wrap-break-word">{value}</dd>
+						<dd class="text-sm wrap-break-word" class:truncate={label === 'Hasil Alat'}>{value}</dd>
 					</div>
 				{/each}
 				<div class="col-span-2">
@@ -148,25 +129,48 @@
 			>
 				Sunting
 			</Button>
-			<form
-				method="POST"
-				action="?/approve"
-				class="flex-1"
-				use:enhance={() => {
-					pending = true;
-					return async ({ result, update }) => {
-						await update();
-						pending = false;
-						toast = result.type === 'success';
-						window.scrollTo({ top: 0, behavior: 'smooth' });
-					};
-				}}
-			>
-				<Button type="submit" disabled={pending}>Sahkan dan Kirim</Button>
-			</form>
+			<Button type="button" disabled={pending} onclick={() => (confirming = true)}>
+				Sahkan dan Kirim
+			</Button>
 		{/if}
 	</BottomBar>
 </div>
+
+<Dialog open={confirming} label="Sahkan laporan?" onclose={() => (confirming = false)}>
+	<h2 class="text-lg font-bold">Sahkan dan kirim laporan?</h2>
+	<p class="mt-1 text-sm text-muted">Setelah dikirim, hasil tidak bisa disunting lagi.</p>
+	<form
+		method="POST"
+		action="?/approve"
+		class="mt-5"
+		use:enhance={() => {
+			pending = true;
+			return async ({ result, update }) => {
+				await update();
+				pending = false;
+				confirming = false;
+				success = result.type === 'success';
+			};
+		}}
+	>
+		<Button type="submit" disabled={pending}>Ya, Kirim</Button>
+	</form>
+	<Button variant="outline" class="mt-3 border-2" onclick={() => (confirming = false)}>
+		Periksa Lagi
+	</Button>
+</Dialog>
+
+<Dialog open={success} label="Laporan terkirim" onclose={() => (success = false)}>
+	<CircleCheck size={52} class="mx-auto text-emerald-600" />
+	<h2 class="mt-3 text-lg font-bold">Laporan terkirim</h2>
+	<p class="mt-1 text-sm text-muted">Draf laporan berhasil dikirim untuk ditinjau.</p>
+	<Button class="mt-5" onclick={() => goto(resolve('/(app)/[section]', { section: 'beranda' }))}>
+		Kembali ke Beranda
+	</Button>
+	<Button variant="outline" class="mt-3 border-2" onclick={() => (success = false)}>
+		Lihat Laporan
+	</Button>
+</Dialog>
 
 <style>
 	@media (prefers-reduced-motion: no-preference) {
