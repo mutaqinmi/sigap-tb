@@ -17,7 +17,7 @@
 <div class="mx-auto max-w-md pb-16">
 	<header class="rise flex items-center gap-3">
 		<div class="relative size-11 shrink-0 overflow-hidden rounded-full">
-			<img src={avatar} alt="" class="absolute -top-px -left-1 h-[45px] w-13 max-w-none" />
+			<img src={avatar} alt="" class="absolute -top-px -left-1 h-11.25 w-13 max-w-none" />
 		</div>
 		<div class="min-w-0 flex-1">
 			<h1 class="truncate text-base leading-6 font-semibold">{name}</h1>
