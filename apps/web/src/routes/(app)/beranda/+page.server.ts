@@ -2,6 +2,7 @@ import { error, fail } from '@sveltejs/kit';
 import { setError, superValidate } from 'sveltekit-superforms';
 import { zod4 } from 'sveltekit-superforms/adapters';
 import { specimenCodeSchema } from '#lib/schemas/specimen.ts';
+import { markTaken, patientHome } from '#lib/server/dummy/patientHome.ts';
 import { scannedToday } from '#lib/server/dummy/scans.ts';
 import { getSessionUser } from '#lib/server/dummy/session.ts';
 import { findByCode } from '#lib/server/dummy/specimens.ts';
@@ -10,13 +11,26 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ parent }) => {
 	const { user } = await parent();
-	// Only the laboran home is designed, other roles keep the placeholder
-	if (user.role !== 'laboran') return { scans: null, codeForm: null };
+	if (user.role === 'pasien') {
+		return { scans: null, codeForm: null, patient: patientHome(user.username) };
+	}
+	// The other roles without a design keep the placeholder
+	if (user.role !== 'laboran') return { scans: null, codeForm: null, patient: null };
 
-	return { scans: scannedToday(), codeForm: await superValidate(zod4(specimenCodeSchema)) };
+	return {
+		scans: scannedToday(),
+		codeForm: await superValidate(zod4(specimenCodeSchema)),
+		patient: null
+	};
 };
 
 export const actions: Actions = {
+	taken: ({ cookies }) => {
+		const user = getSessionUser(cookies);
+		if (user?.role !== 'pasien') error(404, 'Halaman tidak ditemukan');
+		markTaken(user.username);
+	},
+
 	// Manual sample code, used when the QR cannot be read
 	check: async ({ cookies, request }) => {
 		if (getSessionUser(cookies)?.role !== 'laboran') error(404, 'Halaman tidak ditemukan');
