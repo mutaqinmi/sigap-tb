@@ -29,7 +29,7 @@
 		<SpecimenPot class="size-10" />
 	</span>
 	<span class="min-w-0 flex-1">
-		<span class="block font-semibold">{specimen.patientCode}</span>
+		<span class="block font-semibold">{specimen.nik}</span>
 		<span class="block text-xs font-medium text-muted">{category}</span>
 		<span class={['text-xs', status.color]}>{status.label}</span>
 	</span>

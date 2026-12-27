@@ -1,25 +1,35 @@
 <script lang="ts">
-	import { tick, untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { ArrowLeft, Check, ChevronRight, Snowflake, Thermometer } from '@lucide/svelte';
-	import { applyAction, deserialize } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { slide } from 'svelte/transition';
+	import { superForm } from 'sveltekit-superforms';
+	import { zod4 } from 'sveltekit-superforms/adapters';
+	import Autocomplete from '#lib/components/Autocomplete.svelte';
+	import BottomBar from '#lib/components/BottomBar.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import DateField from '#lib/components/DateField.svelte';
+	import DraftNotice from '#lib/components/DraftNotice.svelte';
 	import ExperienceQuestions from '#lib/components/ExperienceQuestions.svelte';
+	import FieldError from '#lib/components/FieldError.svelte';
+	import FieldSelect from '#lib/components/FieldSelect.svelte';
+	import LeaveGuard from '#lib/components/LeaveGuard.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
+	import { dropDraft, readDraft, saveDraft } from '#lib/drafts.ts';
+	import { ANSWERS, methodOf, PERIODS, SCREENING_QUESTIONS } from '#lib/sampleForm.ts';
+	import { STEP_SCHEMAS } from '#lib/schemas/sample.ts';
 	import { CATEGORIES } from '#lib/specimens.ts';
 	import type { PageProps } from './$types';
 
+	type Patient = {
+		name: string;
+		sex: string;
+		birthDate: string;
+		phone: string;
+		experience: { tb_history?: string; tb_last?: string; complaint?: string } | null;
+	};
+
 	const STEPS = ['Data Pasien', 'Skrining', 'Lab Sampel'];
-	const QUESTIONS = [
-		['diabetes', 'Riwayat diabetes melitus'],
-		['hiv', 'Status HIV'],
-		['smoker', 'Merokok'],
-		['passive_smoker', 'Perokok pasif']
-	];
-	const ANSWERS = ['Ya', 'Tidak', 'Tidak Diketahui'];
 	const STORAGE = [
 		{ value: 'room', title: 'Suhu ruang', note: '24 jam ketahanan', icon: Thermometer },
 		{
@@ -31,6 +41,7 @@
 	];
 	const box =
 		'h-12 w-full rounded-field border border-line bg-white px-3.5 text-sm font-medium normal-case text-ink focus:border-primary focus:outline-none';
+	const locked = `${box} bg-surface! text-muted!`;
 	const caption = 'text-xs font-semibold uppercase text-muted';
 	const card =
 		'flex cursor-pointer items-center gap-3 rounded-field border border-line p-3.5 text-sm has-checked:border-primary has-checked:bg-primary-soft';
@@ -38,98 +49,203 @@
 	let { data }: PageProps = $props();
 
 	let step = $state(0);
-	let facility = $state('');
-	let form: HTMLFormElement;
+	let patient = $state<Patient | null>(null);
+	let matches = $state<{ nik: string; name: string }[]>([]);
+	let unknown = $state(false);
 	let sheet = $state(false);
 	let choice = $state('origin');
-	let other = $state('');
-	let category = $state('');
-	let categoryOpen = $state(false);
+	let search = $state('');
+	let picked = $state('');
+	let facilityError = $state('');
+	let request: AbortController | undefined;
+	let restored = $state(false);
+	let sent = false;
 
-	let experience = $state({ tb_history: '', tb_last: '', complaint: '' });
-	let birthDate = $state('');
-	let date = $state(untrack(() => data.today));
-	let time = $state(untrack(() => data.now));
-	let filled = '';
-	let pending = $state(false);
-	let message = $state('');
+	const initial = untrack(() => ({ ...data.form.data }));
+	const draftKey = untrack(() => `${data.user.username}:sample`);
 
-	// Uses what the patient already answered, the officer only verifies it
-	function prefill() {
-		const patient = form.querySelector<HTMLInputElement>('[name=patient_code]')!.value;
-		const code = patient.trim().toUpperCase();
-		if (code === filled) return;
-		filled = code;
-		experience = { tb_history: '', tb_last: '', complaint: '', ...data.screening[code] };
+	const { form, errors, submitting, enhance, validateForm, options } = superForm(
+		untrack(() => data.form),
+		{
+			validators: zod4(STEP_SCHEMAS[0]),
+			resetForm: false,
+			// Only the last step is sent, the others are checked and then skipped
+			async onSubmit({ cancel }) {
+				if (step === 2) return;
+				cancel();
+				const result = await validateForm({ update: true });
+				if (step === 0 && result.valid && !patient) {
+					$errors.nik = ['NIK belum terdaftar di Programer TB.'];
+					return;
+				}
+				if (result.valid) show(step + 1);
+			},
+			onResult({ result }) {
+				if (result.type !== 'redirect') return;
+				sent = true;
+				dropDraft(draftKey);
+			},
+			// Goes back to the step that has the message
+			onUpdated({ form: updated }) {
+				if (updated.errors.nik) show(0);
+			}
+		}
+	);
+
+	const dirty = () =>
+		Object.entries($form).some(([name, value]) => value !== initial[name as keyof typeof initial]);
+
+	type Draft = { values: typeof $form; step: number; patient: Patient | null };
+
+	const keep = () =>
+		saveDraft<Draft>(draftKey, { values: { ...$form }, step, patient: $state.snapshot(patient) });
+
+	onMount(() => {
+		const draft = readDraft<Draft>(draftKey);
+		if (!draft) return;
+		$form = { ...draft.values };
+		patient = draft.patient;
+		show(draft.step);
+		restored = true;
+	});
+
+	function clear() {
+		dropDraft(draftKey);
+		$form = { ...initial };
+		$errors = {};
+		patient = null;
+		matches = [];
+		unknown = false;
+		search = picked = '';
+		restored = false;
+		show(0);
 	}
 
-	const categoryLabel = $derived(CATEGORIES.find((item) => item.value === category)?.label);
+	function show(next: number) {
+		step = next;
+		options.validators = zod4(STEP_SCHEMAS[step]);
+		window.scrollTo({ top: 0 });
+	}
 
-	async function next(event: SubmitEvent) {
-		event.preventDefault();
-		// A required radio inside a closed list cannot show its validation message
-		if (step === 2 && !category) {
-			categoryOpen = true;
-			await tick();
+	const suggestions = $derived(
+		matches.map((item) => ({ value: item.nik, label: item.nik, detail: item.name }))
+	);
+	const facilityItems = $derived(
+		data.facilities
+			.filter((name) => name.toLowerCase().includes(search.trim().toLowerCase()))
+			.map((name) => ({ value: name, label: name }))
+	);
+	const method = $derived(methodOf($form.period));
+	const phoneRegistered = $derived(Boolean(patient?.phone));
+	const birthDate = $derived(
+		patient
+			? new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'UTC' }).format(
+					new Date(patient.birthDate)
+				)
+			: ''
+	);
+
+	// Fills everything the patient already has, the officer only verifies it
+	function use(next: Patient | null) {
+		patient = next;
+		$form.phone = next?.phone ?? '';
+		$form.tb_history = next?.experience?.tb_history ?? '';
+		$form.tb_last = next?.experience?.tb_last ?? '';
+		$form.complaint = next?.experience?.complaint ?? '';
+		$form.complaint_other = '';
+	}
+
+	async function lookup(nik: string) {
+		request?.abort();
+		request = new AbortController();
+		if (patient) use(null);
+		unknown = false;
+		if (!/^\d{1,16}$/.test(nik)) {
+			matches = [];
+			return;
 		}
-		const fields = form.querySelectorAll<HTMLInputElement>(
-			`[data-step="${step}"] :is(input, select, textarea)`
-		);
-		if (![...fields].every((field) => field.reportValidity())) return;
-		if (step === 0) prefill();
-		if (step < 2) step += 1;
-		else if (!facility) sheet = true;
-		else {
-			await register();
+		try {
+			const response = await fetch(resolve('/(app)/sampel/baru/pasien'), {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ nik }),
+				signal: request.signal
+			});
+			const result = (await response.json()) as {
+				matches: { nik: string; name: string }[];
+				patient: Patient | null;
+			};
+			// A complete NIK needs no list anymore
+			matches = result.patient ? [] : result.matches;
+			unknown = nik.length === 16 && !result.patient;
+			if (result.patient) {
+				use(result.patient);
+				$errors.nik = undefined;
+			}
+		} catch {
+			// Replaced by a newer keystroke, or offline: the step cannot be passed without a patient
 		}
 	}
 
-	async function register() {
-		pending = true;
-		const response = await fetch('?/register', {
-			method: 'POST',
-			body: new FormData(form),
-			headers: { 'x-sveltekit-action': 'true' }
-		});
-		const result = deserialize(await response.text());
-		const detail = result.type === 'failure' ? result.data?.message : '';
-		message = typeof detail === 'string' ? detail : '';
-		pending = false;
-		if (result.type !== 'failure') await applyAction(result);
+	function select(item: { value: string }) {
+		$form.nik = item.value;
+		void lookup(item.value);
+	}
+
+	function pickFacility(item: { value: string }) {
+		search = picked = item.value;
+		facilityError = '';
 	}
 
 	function choose() {
-		const name = choice === 'origin' ? data.originFacility : other.trim();
-		if (!name) return;
-		facility = name;
+		const name = choice === 'origin' ? data.originFacility : picked;
+		if (!name) {
+			facilityError = 'Pilih faskes dari daftar.';
+			return;
+		}
+		$form.facility = name;
+		$errors.facility = undefined;
 		sheet = false;
 	}
 </script>
 
 <svelte:head><title>Sampel baru · Sigap-TB</title></svelte:head>
 
-{#snippet field(label: string, name: string, type = 'text', placeholder = '')}
-	<label class={caption}>
-		{label}
-		<input {name} {type} {placeholder} required class="{box} mt-1.5" />
-	</label>
-{/snippet}
-
-{#snippet radios(name: string, legend: string, options: string[])}
+{#snippet radios(
+	name: 'sex' | (typeof SCREENING_QUESTIONS)[number][0],
+	legend: string,
+	choices: string[]
+)}
 	<fieldset>
 		<legend class={caption}>{legend}</legend>
 		<div class="flex flex-wrap gap-x-5">
-			{#each options as option (option)}
+			{#each choices as option (option)}
 				<label class="flex min-h-11 items-center gap-2 text-sm">
-					<input type="radio" {name} value={option} required class="size-4 accent-primary" />
+					{#if name === 'sex'}
+						<input
+							type="radio"
+							checked={patient?.sex === option}
+							disabled
+							class="size-4 accent-primary"
+						/>
+					{:else}
+						<input
+							type="radio"
+							{name}
+							value={option}
+							bind:group={$form[name]}
+							class="size-4 accent-primary"
+						/>
+					{/if}
 					{option}
 				</label>
 			{/each}
 		</div>
+		{#if name !== 'sex'}<FieldError errors={$errors[name]} />{/if}
 	</fieldset>
 {/snippet}
 
-<div class="mx-auto max-w-md">
+<div class="mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col md:max-w-xl lg:max-w-2xl">
 	<header class="relative flex h-11 items-center justify-center">
 		<a
 			href={resolve('/(app)/sampel')}
@@ -140,6 +256,10 @@
 		</a>
 		<h1 class="text-lg font-bold">Sampel baru</h1>
 	</header>
+
+	{#if restored}
+		<DraftNotice onremove={clear} />
+	{/if}
 
 	<ol class="mt-4 grid grid-cols-3 text-center text-xs">
 		{#each STEPS as label, index (label)}
@@ -171,179 +291,226 @@
 		{/each}
 	</ol>
 
-	<form bind:this={form} onsubmit={next} novalidate class="mt-5">
-		<div class="rounded-field border border-line bg-surface p-1">
-			<h2 class="px-2 py-2 text-sm font-bold">
-				Input {['Data Pasien', 'Skrining Pasien', 'Lab Sampel'][step]}
-			</h2>
-			<div class="rounded-field border border-line bg-white p-3">
-				<div data-step="0" hidden={step !== 0} class="step grid gap-4">
-					{@render field('ID Pasien', 'patient_code')}
-					{@render field('Nama Pasien', 'name')}
-					{@render radios('sex', 'Jenis Kelamin', ['Laki-laki', 'Perempuan'])}
-					<DateField
-						label="Tanggal Lahir"
-						name="birth_date"
-						type="date"
-						max={data.today}
-						placeholder="DD / MM / YYYY"
-						bind:value={birthDate}
-					/>
-					{@render field('No HP', 'phone', 'tel', '+62')}
-				</div>
-
-				<div data-step="1" hidden={step !== 1} class="step grid gap-4">
-					{#each QUESTIONS as [name, legend] (name)}
-						{@render radios(name, legend, ANSWERS)}
-					{/each}
-				</div>
-
-				<div data-step="2" hidden={step !== 2} class="step grid gap-4">
-					<input type="hidden" name="facility" value={facility} />
-					<fieldset>
-						<legend class="{caption} mb-1.5">Metode Uji</legend>
-						<div class="grid grid-cols-2 gap-2">
-							{#each ['TCM', 'Mikroskopis'] as method (method)}
-								<label class="{card} uppercase">
-									<input
-										type="radio"
-										name="method"
-										value={method}
-										required
-										class="size-4 accent-primary"
-									/>
-									{method}
-								</label>
-							{/each}
-						</div>
-					</fieldset>
-					<fieldset>
-						<legend class="{caption} mb-1.5">Kategori Sampel</legend>
-						<button
-							type="button"
-							aria-expanded={categoryOpen}
-							onclick={() => (categoryOpen = !categoryOpen)}
-							class="{box} flex items-center justify-between text-left"
-						>
-							{categoryLabel ?? 'Pilih kategori sampel'}
-							<ChevronRight
-								size={18}
-								class={['transition-transform', categoryOpen && 'rotate-90']}
+	<form method="POST" action="?/register" use:enhance class="mt-5 flex flex-1 flex-col">
+		<div class="pb-6">
+			<div class="rounded-field border border-line bg-surface p-1">
+				<h2 class="px-2 py-2 text-sm font-bold">
+					Input {['Data Pasien', 'Skrining Pasien', 'Lab Sampel'][step]}
+				</h2>
+				<div class="rounded-field border border-line bg-white p-3">
+					<div data-step="0" hidden={step !== 0} class="step grid gap-4">
+						<div>
+							<Autocomplete
+								id="nik"
+								name="nik"
+								label="ID Pasien (NIK)"
+								placeholder="Ketik 16 angka NIK"
+								inputmode="numeric"
+								maxlength={16}
+								bind:value={$form.nik}
+								items={suggestions}
+								error={$errors.nik}
+								oninput={lookup}
+								onselect={select}
 							/>
-						</button>
-						<div hidden={!categoryOpen} class="step mt-1 rounded-field border border-line p-1">
-							{#each CATEGORIES as item (item.value)}
-								<label
-									class="flex min-h-11 items-center justify-between rounded-field px-3 text-sm has-checked:bg-surface"
-								>
-									{item.label}
+							{#if unknown && !$errors.nik}
+								<p role="alert" class="mt-1 text-xs text-red-700">
+									NIK belum terdaftar di Programer TB.
+								</p>
+							{/if}
+						</div>
+						<label class={caption}>
+							Nama Pasien
+							<input
+								value={patient?.name ?? ''}
+								readonly
+								placeholder="Terisi otomatis"
+								class="{locked} mt-1.5"
+							/>
+						</label>
+						{@render radios('sex', 'Jenis Kelamin', ['Laki-laki', 'Perempuan'])}
+						<label class={caption}>
+							Tanggal Lahir
+							<input
+								value={birthDate}
+								readonly
+								placeholder="Terisi otomatis"
+								class="{locked} mt-1.5"
+							/>
+						</label>
+						<label class={caption}>
+							No HP
+							<input
+								name="phone"
+								type="tel"
+								placeholder={patient ? 'Contoh: 081234567890' : 'Terisi otomatis'}
+								readonly={!patient || phoneRegistered}
+								bind:value={$form.phone}
+								class={[box, 'mt-1.5', (!patient || phoneRegistered) && 'bg-surface! text-muted!']}
+							/>
+							{#if patient && !phoneRegistered}
+								<span class="mt-1 block text-xs font-medium text-amber-700 normal-case">
+									Belum tercatat saat pendaftaran, isi manual.
+								</span>
+							{/if}
+							<FieldError errors={$errors.phone} />
+						</label>
+					</div>
+
+					<div data-step="1" hidden={step !== 1} class="step grid gap-4">
+						{#each SCREENING_QUESTIONS as [name, legend] (name)}
+							{@render radios(name, legend, ANSWERS)}
+						{/each}
+					</div>
+
+					<div data-step="2" hidden={step !== 2} class="step grid gap-4">
+						<FieldSelect
+							name="period"
+							label="Periode Pemeriksaan"
+							placeholder="Pilih periode pemeriksaan"
+							options={PERIODS}
+							error={$errors.period}
+							bind:value={$form.period}
+						/>
+						{#if $form.period === 'tambahan'}
+							<label class="step {caption}">
+								Evaluasi bulan ke
+								<input
+									name="evaluation_month"
+									type="number"
+									inputmode="numeric"
+									placeholder="Contoh: 6"
+									bind:value={
+										() => $form.evaluation_month,
+										(value) => ($form.evaluation_month = value == null ? '' : String(value))
+									}
+									class="{box} mt-1.5"
+								/>
+								<FieldError errors={$errors.evaluation_month} />
+							</label>
+						{/if}
+						<label class={caption}>
+							Metode Uji
+							<input
+								value={method}
+								readonly
+								placeholder="Terisi sesuai periode"
+								class="{locked} mt-1.5"
+							/>
+						</label>
+						<FieldSelect
+							name="category"
+							label="Kategori Sampel"
+							placeholder="Pilih kategori sampel"
+							options={CATEGORIES}
+							error={$errors.category}
+							bind:value={$form.category}
+						/>
+						<DateField
+							label="Tanggal Pengambilan Sampel"
+							name="date"
+							type="date"
+							max={data.today}
+							placeholder="Pilih tanggal"
+							error={$errors.date}
+							bind:value={$form.date}
+						/>
+						<DateField
+							label="Waktu Pengambilan Sampel"
+							name="time"
+							type="time"
+							placeholder="Pilih waktu"
+							error={$errors.time}
+							bind:value={$form.time}
+						/>
+						<fieldset class="grid gap-2">
+							<legend class="{caption} mb-1.5">Disimpan di</legend>
+							{#each STORAGE as item (item.value)}
+								<label class="{card} group">
 									<input
 										type="radio"
-										name="category"
+										name="storage"
 										value={item.value}
-										required
-										bind:group={category}
-										onclick={() => (categoryOpen = false)}
-										class="size-4 accent-primary"
+										bind:group={$form.storage}
+										class="sr-only"
 									/>
+									<item.icon size={22} class="text-primary" />
+									<span class="flex-1">
+										<span class="block font-semibold">{item.title}</span>
+										<span class="text-muted">{item.note}</span>
+									</span>
+									<Check size={18} class="invisible text-primary group-has-checked:visible" />
 								</label>
 							{/each}
+						</fieldset>
+						<label class={caption}>
+							Faskes Asal
+							<input value={data.originFacility} readonly class="{locked} mt-1.5" />
+						</label>
+						<div>
+							<p class="{caption} mb-1.5">Faskes Pemeriksa</p>
+							<input type="hidden" name="facility" value={$form.facility} />
+							<button
+								type="button"
+								onclick={() => (sheet = true)}
+								class={[
+									box,
+									'flex items-center justify-between text-left',
+									$errors.facility && 'border-red-600!'
+								]}
+							>
+								<span class="min-w-0 truncate">{$form.facility || 'Pilih faskes pemeriksa'}</span>
+								<ChevronRight size={18} class="shrink-0" />
+							</button>
+							<FieldError errors={$errors.facility} />
 						</div>
-					</fieldset>
-					<DateField
-						label="Tanggal Pengambilan Sampel"
-						name="date"
-						type="date"
-						max={data.today}
-						placeholder="Pilih tanggal"
-						bind:value={date}
-					/>
-					<DateField
-						label="Waktu Pengambilan Sampel"
-						name="time"
-						type="time"
-						placeholder="Pilih waktu"
-						bind:value={time}
-					/>
-					<fieldset class="grid gap-2">
-						<legend class="{caption} mb-1.5">Disimpan di</legend>
-						{#each STORAGE as item (item.value)}
-							<label class="{card} group">
-								<input
-									type="radio"
-									name="storage"
-									value={item.value}
-									checked={item.value === 'room'}
-									class="sr-only"
-								/>
-								<item.icon size={22} class="text-primary" />
-								<span class="flex-1">
-									<span class="block font-semibold">{item.title}</span>
-									<span class="text-muted">{item.note}</span>
-								</span>
-								<Check size={18} class="invisible text-primary group-has-checked:visible" />
-							</label>
-						{/each}
-					</fieldset>
-					<label class={caption}>
-						Faskes Asal
-						<input
-							value={data.originFacility}
-							readonly
-							class="{box} mt-1.5 bg-surface! text-muted!"
-						/>
-					</label>
-					<div>
-						<p class="{caption} mb-1.5">Faskes Pemeriksa</p>
-						<button
-							type="button"
-							onclick={() => (sheet = true)}
-							class="{box} flex items-center justify-between text-left"
-						>
-							{facility || 'Pilih faskes pemeriksa'}
-							<ChevronRight size={18} />
-						</button>
+						<label class={caption}>
+							Catatan (opsional)
+							<textarea
+								name="notes"
+								rows="3"
+								maxlength="300"
+								placeholder="Berikan catatan tambahan di sini"
+								bind:value={$form.notes}
+								class="{box} mt-1.5 h-24 py-3"></textarea>
+						</label>
 					</div>
-					<label class={caption}>
-						Catatan (opsional)
-						<textarea
-							name="notes"
-							rows="3"
-							placeholder="Berikan catatan tambahan di sini"
-							class="{box} mt-1.5 h-24 py-3"></textarea>
-					</label>
+				</div>
+			</div>
+
+			<div
+				data-step="1"
+				hidden={step !== 1}
+				class="step mt-5 rounded-field border border-line bg-surface p-1"
+			>
+				<h2 class="px-2 py-2 text-sm font-bold">Isi Sesuai Pengalaman Anda</h2>
+				<div class="grid gap-4 rounded-field border border-line bg-white p-3">
+					<ExperienceQuestions
+						bind:answers={$form}
+						errors={$errors}
+						filledByPatient={Boolean(patient?.experience)}
+					/>
 				</div>
 			</div>
 		</div>
 
-		<div
-			data-step="1"
-			hidden={step !== 1}
-			class="step mt-5 rounded-field border border-line bg-surface p-1"
-		>
-			<h2 class="px-2 py-2 text-sm font-bold">Isi Sesuai Pengalaman Anda</h2>
-			<div class="grid gap-4 rounded-field border border-line bg-white p-3">
-				<ExperienceQuestions bind:answers={experience} />
-			</div>
-		</div>
-
-		{#if message}
-			<p role="alert" transition:slide class="pt-3 text-sm text-red-700">{message}</p>
-		{/if}
-
-		<div class="mt-6 flex gap-3">
+		<BottomBar>
 			<Button
 				type="button"
 				variant="outline"
-				class="w-20! border-2"
-				onclick={() => (step ? (step -= 1) : goto(resolve('/(app)/sampel')))}
+				class="w-20! shrink-0 border-2"
+				onclick={() => (step ? show(step - 1) : goto(resolve('/(app)/sampel')))}
 			>
 				<ArrowLeft size={18} /><span class="sr-only">Sebelumnya</span>
 			</Button>
-			<Button type="submit" disabled={pending}>{step < 2 ? 'Selanjutnya' : 'Buat QR Code'}</Button>
-		</div>
+			<Button type="submit" disabled={$submitting}>
+				{step < 2 ? 'Selanjutnya' : 'Buat QR Code'}
+			</Button>
+		</BottomBar>
 	</form>
 </div>
+
+<LeaveGuard active={() => !sent && dirty()} onsave={keep} ondiscard={() => dropDraft(draftKey)} />
 
 <Sheet bind:open={sheet} label="Pilih Faskes Pemeriksa">
 	<h2 class="font-bold text-primary">Pilih Faskes Pemeriksa</h2>
@@ -361,11 +528,22 @@
 		</label>
 	</div>
 	{#if choice === 'other'}
-		<label transition:slide class="mt-4 block text-sm font-semibold">
-			Daftar faskes
-			<input bind:value={other} placeholder="Ketik nama faskes" class="{box} mt-1.5" />
-		</label>
+		<div class="step mt-4">
+			<Autocomplete
+				id="facility-search"
+				label="Daftar faskes"
+				placeholder="Ketik nama faskes"
+				bind:value={search}
+				items={facilityItems}
+				oninput={() => ((picked = ''), (facilityError = ''))}
+				onselect={pickFacility}
+			/>
+			{#if search && !facilityItems.length}
+				<p class="mt-1 text-xs text-muted">Faskes tidak ada di daftar.</p>
+			{/if}
+		</div>
 	{/if}
+	<FieldError errors={facilityError ? [facilityError] : undefined} />
 	<Button class="mt-4" onclick={choose}>Pilih</Button>
 	<button
 		type="button"

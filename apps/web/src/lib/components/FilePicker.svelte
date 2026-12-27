@@ -1,12 +1,14 @@
 <script lang="ts">
-	import { CircleCheck, CloudUpload, FileText, X } from '@lucide/svelte';
+	import { CircleCheck, CloudUpload, X } from '@lucide/svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { scale } from 'svelte/transition';
+	import pdfIcon from '#lib/assets/icon-pdf.png';
+	import FieldError from '#lib/components/FieldError.svelte';
 	import { RESULT_FILE } from '#lib/specimens.ts';
 
-	type Props = { name: string; file: File | null };
+	type Props = { name: string; file: File | null; error?: string[] };
 
-	let { name, file = $bindable() }: Props = $props();
+	let { name, file = $bindable(), error }: Props = $props();
 
 	let input: HTMLInputElement;
 	let dragging = $state(false);
@@ -15,16 +17,22 @@
 	const duration = $derived(prefersReducedMotion.current ? 0 : 200);
 	const size = $derived(file ? `${Math.max(1, Math.round(file.size / 1024))} KB` : '');
 
-	// Clearing the state from the parent also empties the real input
+	// Keeps the real input, which is what gets sent, equal to the state. The parent can clear
+	// the file, or restore it from a draft.
 	$effect(() => {
 		if (!file) input.value = '';
+		else if (input.files?.[0] !== file) {
+			const transfer = new DataTransfer();
+			transfer.items.add(file);
+			input.files = transfer.files;
+		}
 	});
 
 	function pick(files: FileList | null | undefined) {
 		const next = files?.[0];
 		if (!next) return;
 		if (!RESULT_FILE.types.includes(next.type) || next.size > RESULT_FILE.maxMb * 1024 * 1024) {
-			message = `Gunakan PDF, PNG, atau JPG maksimal ${RESULT_FILE.maxMb} MB.`;
+			message = `Gunakan file PDF maksimal ${RESULT_FILE.maxMb} MB.`;
 			input.value = '';
 			file = null;
 			return;
@@ -43,7 +51,7 @@
 	}
 </script>
 
-<div>
+<div class="min-w-0" data-invalid={error ? '' : undefined}>
 	<span class="text-xs font-semibold text-neutral-500 uppercase">Hasil alat</span>
 	<input
 		bind:this={input}
@@ -59,9 +67,9 @@
 			in:scale={{ duration, start: 0.95 }}
 			class="relative mt-1.5 flex items-center gap-3 rounded-[10px] border-2 border-[#e8e8e8] p-4"
 		>
-			<FileText size={32} class="shrink-0 text-red-500" />
-			<div class="min-w-0 pr-8">
-				<p class="truncate text-xs font-semibold">{file.name}</p>
+			<img src={pdfIcon} alt="" width="40" height="40" class="size-10 shrink-0" />
+			<div class="min-w-0 flex-1 pr-8">
+				<p class="truncate text-xs font-semibold" title={file.name}>{file.name}</p>
 				<p class="flex flex-wrap items-center gap-x-2 text-xs text-neutral-400">
 					{size} dari {size}
 					<span class="flex items-center gap-1 font-semibold text-neutral-500">
@@ -90,12 +98,12 @@
 			ondrop={drop}
 			class={[
 				'mt-1.5 flex flex-col items-center rounded-[10px] border-2 border-dashed px-4 py-5 text-center transition-colors',
-				dragging ? 'border-primary bg-primary-soft' : 'border-[#e8e8e8]'
+				dragging ? 'border-primary bg-primary-soft' : error ? 'border-red-600' : 'border-[#e8e8e8]'
 			]}
 		>
 			<CloudUpload size={26} class="text-primary" />
 			<p class="mt-2 text-sm font-semibold text-primary">Unggah file</p>
-			<p class="text-xs text-neutral-500">Unggah file hasil alat pemeriksaan ke sini.</p>
+			<p class="text-xs text-neutral-500">Unggah file pdf hasil alat pemeriksaan ke sini</p>
 			<button
 				type="button"
 				onclick={() => input.click()}
@@ -106,5 +114,5 @@
 		</div>
 	{/if}
 
-	{#if message}<p role="alert" class="mt-1 text-xs text-red-700">{message}</p>{/if}
+	<FieldError errors={message ? [message] : error} />
 </div>

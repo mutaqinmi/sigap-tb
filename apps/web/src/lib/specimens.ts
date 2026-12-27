@@ -13,6 +13,8 @@ export type SpecimenStatus =
 export type Specimen = {
 	id: string;
 	patientCode: string;
+	// The patient ID shown to users
+	nik: string;
 	category: SpecimenCategory;
 	status: SpecimenStatus;
 };
@@ -24,24 +26,15 @@ export type StorageMethod = 'suhu_ruangan' | 'refrigerator';
 const options = (...labels: string[]) =>
 	labels.map((label) => ({ value: label.toLowerCase(), label }));
 
-export const MTB_OPTIONS = options(
-	'Terdeteksi',
-	'Tidak Terdeteksi',
-	'Invalid',
-	'Error',
-	'No Result'
-);
-
 export const QUANTITY_OPTIONS = options('Trace', 'Sangat Rendah', 'Rendah', 'Sedang', 'Tinggi');
 
 export const RIFAMPICIN_OPTIONS = options('Sensitif', 'Resisten', 'Indeterminate');
 
-export const RESULT_FILE = { types: ['application/pdf', 'image/png', 'image/jpeg'], maxMb: 5 };
+export const RESULT_FILE = { types: ['application/pdf'], maxMb: 5 };
 
 export type LabResult = {
 	examinedAt: number;
 	supervisor: string;
-	mtb: string;
 	quantity?: string;
 	rifampicin?: string;
 	fileName?: string;
@@ -54,6 +47,8 @@ export type SpecimenDetail = Specimen & {
 	// Printed on the pot and stored in its QR
 	code: string;
 	testMethod: 'TCM' | 'Mikroskopis';
+	period?: string;
+	evaluationMonth?: number;
 	collectedAt: number;
 	storage: StorageMethod;
 	originFacility: string;

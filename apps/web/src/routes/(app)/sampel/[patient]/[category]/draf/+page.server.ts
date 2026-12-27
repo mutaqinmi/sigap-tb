@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { resolve } from '$app/paths';
 import { requireSpecimen } from '#lib/server/dummy/specimens.ts';
 import type { Actions, PageServerLoad } from './$types';
-import { PATIENTS } from '#lib/server/dummy/patients.ts';
+import { ageOf, findPatient } from '#lib/server/dummy/patients.ts';
 
 export const load: PageServerLoad = ({ cookies, params }) => {
 	const specimen = requireSpecimen(cookies, params.patient, params.category);
@@ -11,10 +11,12 @@ export const load: PageServerLoad = ({ cookies, params }) => {
 		redirect(303, resolve('/(app)/sampel/[patient]/[category]', params));
 	}
 
+	const patient = findPatient(specimen.nik);
+
 	return {
 		specimen: { ...specimen },
 		result: { ...specimen.result },
-		patient: PATIENTS[specimen.patientCode]
+		patient: patient && { name: patient.name, age: ageOf(patient) }
 	};
 };
 

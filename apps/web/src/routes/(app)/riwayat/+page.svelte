@@ -103,7 +103,7 @@
 							<SpecimenPot class="size-11" />
 						</span>
 						<span class="min-w-0 flex-1">
-							<span class="block text-sm font-semibold">{item.patientCode}</span>
+							<span class="block text-sm font-semibold">{item.nik}</span>
 							<span class="block text-sm text-muted">
 								{date.format(item.collectedAt)} · {item.testMethod}
 							</span>

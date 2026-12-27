@@ -4,6 +4,7 @@
 	import { fade } from 'svelte/transition';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import BottomBar from '#lib/components/BottomBar.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import ResultForm from '#lib/components/ResultForm.svelte';
 	import SampleSummary from '#lib/components/SampleSummary.svelte';
@@ -36,7 +37,7 @@
 
 <svelte:head><title>Detail Sampel · Sigap-TB</title></svelte:head>
 
-<div class="mx-auto max-w-md">
+<div class="mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col md:max-w-xl lg:max-w-2xl">
 	<header class="relative flex h-11 items-center justify-center">
 		<a
 			href={resolve('/(app)/sampel')}
@@ -61,35 +62,38 @@
 
 	{#if data.specimen.status === 'diuji'}
 		<ResultForm
-			patientCode={data.specimen.patientCode}
+			data={data.resultForm}
+			patientId={data.specimen.nik}
 			supervisors={data.supervisors}
-			defaults={data.examDefaults}
 			today={data.today}
-			saved={data.saved}
-			message={form && 'message' in form ? form.message : undefined}
+			savedFile={data.savedFile}
+			username={data.user.username}
 		/>
 	{:else}
-		<SampleSummary specimen={data.specimen} />
-	{/if}
-
-	{#if data.specimen.status !== 'diuji' && form && 'message' in form}
-		<p role="alert" class="mt-4 text-sm text-red-700">{form.message}</p>
+		<div class="pb-6">
+			<SampleSummary specimen={data.specimen} />
+			{#if form && 'message' in form}
+				<p role="alert" class="mt-4 text-sm text-red-700">{form.message}</p>
+			{/if}
+		</div>
 	{/if}
 
 	{#if next}
-		<form
-			method="POST"
-			action={next.action}
-			class="mt-5"
-			use:enhance={() => {
-				pending = true;
-				return async ({ update }) => {
-					await update();
-					pending = false;
-				};
-			}}
-		>
-			<Button type="submit" disabled={pending}>{next.label}</Button>
-		</form>
+		<BottomBar>
+			<form
+				method="POST"
+				action={next.action}
+				class="w-full"
+				use:enhance={() => {
+					pending = true;
+					return async ({ update }) => {
+						await update();
+						pending = false;
+					};
+				}}
+			>
+				<Button type="submit" disabled={pending}>{next.label}</Button>
+			</form>
+		</BottomBar>
 	{/if}
 </div>

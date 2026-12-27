@@ -1,11 +1,20 @@
 <script lang="ts">
-	import { Info } from '@lucide/svelte';
+	import { CircleCheck, Info } from '@lucide/svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
 
-	type Answers = { tb_history: string; tb_last: string; complaint: string };
+	import FieldError from '#lib/components/FieldError.svelte';
 
-	let { answers = $bindable() }: { answers: Answers } = $props();
+	type Name = 'tb_history' | 'tb_last' | 'complaint';
+
+	type Props = {
+		// The superforms data and errors of the whole sample form
+		answers: Record<Name | 'complaint_other', string>;
+		errors: Partial<Record<Name | 'complaint_other', string[]>>;
+		filledByPatient: boolean;
+	};
+
+	let { answers = $bindable(), errors, filledByPatient }: Props = $props();
 
 	const HISTORY = [
 		'Belum pernah',
@@ -29,7 +38,7 @@
 	const caption = 'text-xs font-semibold uppercase text-muted';
 </script>
 
-{#snippet group(name: keyof Answers, legend: string, options: string[])}
+{#snippet group(name: Name, legend: string, options: string[])}
 	<fieldset>
 		<legend class={caption}>{legend}</legend>
 		{#each options as option (option)}
@@ -38,21 +47,29 @@
 					type="radio"
 					{name}
 					value={option}
-					required
 					bind:group={answers[name]}
 					class="size-4 shrink-0 accent-primary"
 				/>
 				{option}
 			</label>
 		{/each}
+		<FieldError errors={errors[name]} />
 	</fieldset>
 {/snippet}
 
-<p
-	class="inline-flex items-center gap-1.5 justify-self-start rounded-full border border-blue-400 px-3 py-1 text-xs font-semibold text-blue-600"
->
-	<Info size={14} /> Lakukan verifikasi ulang ke pasien
-</p>
+{#if filledByPatient}
+	<p
+		class="inline-flex items-center gap-1.5 justify-self-start rounded-2xl border border-blue-400 px-3 py-1 text-xs font-semibold text-blue-600"
+	>
+		<CircleCheck size={14} class="shrink-0" /> Sudah diisi pasien. Lakukan verifikasi ulang ke pasien
+	</p>
+{:else}
+	<p
+		class="inline-flex items-center gap-1.5 justify-self-start rounded-2xl border border-amber-500 px-3 py-1 text-xs font-semibold text-amber-700"
+	>
+		<Info size={14} class="shrink-0" /> Belum diisi pasien. Tanyakan lalu isi di sini
+	</p>
+{/if}
 
 {@render group('tb_history', 'Pernah minum obat TBC sebelumnya?', HISTORY)}
 
@@ -66,14 +83,16 @@
 <div>
 	{@render group('complaint', 'Keluhan yang dirasakan akhir-akhir ini', COMPLAINTS)}
 	{#if answers.complaint === 'Lainnya'}
-		<input
-			transition:slide={{ duration }}
-			name="complaint_other"
-			required
-			maxlength="200"
-			aria-label="Keluhan lainnya"
-			placeholder="Tulis keluhan"
-			class="mt-1 h-11 w-full rounded-field border border-line px-3.5 text-sm focus:border-primary focus:outline-none"
-		/>
+		<div transition:slide={{ duration }}>
+			<input
+				name="complaint_other"
+				maxlength="200"
+				aria-label="Keluhan lainnya"
+				placeholder="Tulis keluhan"
+				bind:value={answers.complaint_other}
+				class="mt-1 h-11 w-full rounded-field border border-line px-3.5 text-sm focus:border-primary focus:outline-none"
+			/>
+			<FieldError errors={errors.complaint_other} />
+		</div>
 	{/if}
 </div>
