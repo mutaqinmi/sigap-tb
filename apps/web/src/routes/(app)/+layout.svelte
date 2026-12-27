@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AssistantButton from '#lib/components/patient/AssistantButton.svelte';
 	import { page } from '$app/state';
 	import AppNav from '#lib/components/AppNav.svelte';
 	import { NAVIGATION } from '#lib/navigation.ts';
@@ -9,9 +10,20 @@
 	// Screens below the sample list and the camera have no bottom bar in the design;
 	// the desktop sidebar stays
 	const focused = $derived(
-		page.route.id?.startsWith('/(app)/sampel/') || page.route.id === '/(app)/pindai'
+		page.route.id?.startsWith('/(app)/sampel/') ||
+			page.route.id === '/(app)/pindai' ||
+			page.route.id === '/(app)/data-kesehatan'
+	);
+
+	// The patient reaches the assistant from a floating button instead of the menu
+	const assistant = $derived(
+		data.user.role === 'pasien' && ['/beranda', '/jadwal', '/obat'].includes(page.url.pathname)
 	);
 </script>
+
+{#if assistant}
+	<AssistantButton expand={page.url.pathname === '/beranda'} />
+{/if}
 
 <div class={['min-h-dvh lg:pb-0 lg:pl-64', !focused && 'pb-28']}>
 	<main class="enter mx-auto w-full max-w-5xl px-5 py-6 lg:px-8">

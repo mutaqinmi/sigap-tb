@@ -1,4 +1,5 @@
 import { error, fail } from '@sveltejs/kit';
+import { markTaken, patientHome } from '#lib/server/dummy/patientHome.ts';
 import { setError, superValidate } from 'sveltekit-superforms';
 import { zod4 } from 'sveltekit-superforms/adapters';
 import { specimenCodeSchema } from '#lib/schemas/specimen.ts';
@@ -10,6 +11,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ parent }) => {
 	const { user } = await parent();
+	if (user.role === 'pasien') return { patient: patientHome(user.username) };
 	// Only the laboran home is designed, other roles keep the placeholder
 	if (user.role !== 'laboran') return { scans: null, codeForm: null };
 
@@ -17,6 +19,12 @@ export const load: PageServerLoad = async ({ parent }) => {
 };
 
 export const actions: Actions = {
+	taken: ({ cookies }) => {
+		const user = getSessionUser(cookies);
+		if (user?.role !== 'pasien') error(404, 'Halaman tidak ditemukan');
+		markTaken(user.username);
+	},
+
 	// Manual sample code, used when the QR cannot be read
 	check: async ({ cookies, request }) => {
 		if (getSessionUser(cookies)?.role !== 'laboran') error(404, 'Halaman tidak ditemukan');
