@@ -43,6 +43,14 @@ def submit_tb_screening(
     patient = db.get(Patient, patient_id)
     if patient is None or patient.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Patient not found")
+    if user.role in (
+        UserRole.lab_technician,
+        UserRole.tb_programmer,
+    ) and user.cluster_id is not None:
+        if patient.cluster_id != user.cluster_id:
+            raise HTTPException(status_code=404, detail="Patient not found")
+    if user.role == UserRole.patient and patient.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Patient not found")
     screening = PatientScreening(
         patient_id=patient.id,
         diabetes_mellitus=payload.diabetes_mellitus,
@@ -91,9 +99,26 @@ def submit_tb_screening(
 def get_patient_screening(
     patient_id: UUID,
     db: Session = Depends(get_db),
+    user: User = Depends(
+        require_roles(
+            UserRole.lab_technician,
+            UserRole.patient,
+            UserRole.tb_programmer,
+            UserRole.doctor,
+        )
+    ),
 ) -> dict:
     patient = db.get(Patient, patient_id)
     if patient is None or patient.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Patient not found")
+    if user.role in (
+        UserRole.lab_technician,
+        UserRole.tb_programmer,
+        UserRole.doctor,
+    ) and user.cluster_id is not None:
+        if patient.cluster_id != user.cluster_id:
+            raise HTTPException(status_code=404, detail="Patient not found")
+    if user.role == UserRole.patient and patient.user_id != user.id:
         raise HTTPException(status_code=404, detail="Patient not found")
     screening = db.scalars(
         select(PatientScreening)

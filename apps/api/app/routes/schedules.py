@@ -61,6 +61,9 @@ def get_patient_schedule(
     patient = db.get(Patient, patient_id)
     if patient is None or patient.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Patient not found")
+    if user.role in (UserRole.patient, UserRole.caregiver):
+        if patient.user_id != user.id:
+            raise HTTPException(status_code=404, detail="Patient not found")
     if user.role in (UserRole.tb_programmer, UserRole.doctor) and user.cluster_id is not None:
         if patient.cluster_id != user.cluster_id:
             raise HTTPException(status_code=404, detail="Patient not found")

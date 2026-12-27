@@ -45,10 +45,12 @@ def get_complaint_for_user(
     return complaint, patient
 
 
-def serialize_complaint(item: Complaint) -> dict:
+def serialize_complaint(item: Complaint, patient: Patient | None = None) -> dict:
     return {
         "id": str(item.id),
         "patient_id": str(item.patient_id),
+        "patient_name": patient.name if patient is not None else None,
+        "national_id": patient.national_id if patient is not None else None,
         "content": item.content,
         "status": item.status.value,
         "triage_level": item.triage_level.value if item.triage_level else None,
@@ -97,24 +99,25 @@ def list_complaints(
         stmt = stmt.where(Patient.cluster_id == user.cluster_id)
     stmt = stmt.order_by(Complaint.created_at.desc())
     complaints = db.scalars(stmt).all()
-    return [serialize_complaint(item) for item in complaints]
+    return [
+        serialize_complaint(item, db.get(Patient, item.patient_id))
+        for item in complaints
+    ]
 
 
 @router.post(
     "/{complaint_id}/triage",
-    dependencies=[
-        Depends(require_roles(UserRole.tb_programmer, UserRole.doctor))
-    ],
+    dependencies=[Depends(require_roles(UserRole.tb_programmer))],
 )
 def triage_complaint(
     complaint_id: UUID,
     payload: ComplaintTriageCreate,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.tb_programmer, UserRole.doctor)),
+    user: User = Depends(require_roles(UserRole.tb_programmer)),
 ) -> dict:
     complaint, _ = get_complaint_for_user(db, complaint_id, user)
     complaint.triage_level = payload.triage_level
-    complaint.triage_notes = payload.notes
+    complaint.triage_notes = payload.notes.strip() if payload.notes else None
     complaint.triage_by_id = user.id
     complaint.triaged_at = datetime.now(timezone.utc)
     complaint.status = ComplaintStatus.triaged
@@ -125,19 +128,17 @@ def triage_complaint(
 
 @router.post(
     "/{complaint_id}/escalation",
-    dependencies=[
-        Depends(require_roles(UserRole.tb_programmer, UserRole.doctor))
-    ],
+    dependencies=[Depends(require_roles(UserRole.tb_programmer))],
 )
 def escalate_complaint(
     complaint_id: UUID,
     payload: ComplaintEscalationCreate,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.tb_programmer, UserRole.doctor)),
+    user: User = Depends(require_roles(UserRole.tb_programmer)),
 ) -> dict:
     complaint, _ = get_complaint_for_user(db, complaint_id, user)
     complaint.escalation_destination = payload.destination_facility.strip()
-    complaint.escalation_reason = payload.reason
+    complaint.escalation_reason = payload.reason.strip() if payload.reason else None
     complaint.escalated_by_id = user.id
     complaint.escalated_at = datetime.now(timezone.utc)
     complaint.status = ComplaintStatus.escalated
@@ -159,7 +160,7 @@ def follow_up_complaint(
     user: User = Depends(require_roles(UserRole.tb_programmer, UserRole.doctor)),
 ) -> dict:
     complaint, _ = get_complaint_for_user(db, complaint_id, user)
-    complaint.follow_up_notes = payload.notes
+    complaint.follow_up_notes = payload.notes.strip() if payload.notes else None
     complaint.follow_up_by_id = user.id
     complaint.follow_up_at = datetime.now(timezone.utc)
     complaint.status = ComplaintStatus.follow_up

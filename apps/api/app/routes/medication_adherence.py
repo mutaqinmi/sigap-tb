@@ -145,7 +145,7 @@ def record_adherence_monitoring(
         monitored_by_id=user.id,
         monitoring_date=payload.monitoring_date,
         status=payload.status,
-        notes=payload.notes,
+        notes=payload.notes.strip() if payload.notes else None,
     )
     db.add(note)
     db.commit()

@@ -274,9 +274,21 @@ class ComplaintEscalationCreate(BaseModel):
     destination_facility: str
     reason: str | None = None
 
+    @model_validator(mode="after")
+    def require_destination(self) -> "ComplaintEscalationCreate":
+        if not self.destination_facility.strip():
+            raise ValueError("Destination facility must not be empty")
+        return self
+
 
 class ComplaintFollowUpCreate(BaseModel):
     notes: str | None = None
+
+    @model_validator(mode="after")
+    def require_notes(self) -> "ComplaintFollowUpCreate":
+        if self.notes is not None and not self.notes.strip():
+            raise ValueError("Follow-up notes must not be empty")
+        return self
 
 
 class AdherenceMonitoringCreate(BaseModel):

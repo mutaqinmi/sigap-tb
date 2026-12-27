@@ -1,32 +1,34 @@
-from core.databases.models.guideline import GuidelineChunk
+from core.databases.models.labor import GuidelineChunk
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from core.databases.engine import SessionLocal
-from core.agent.models import embedding_model
 
-def search_guidelines(db: Session, query: str, top_k: int = 4) -> list[dict]:
-    """Cari top_k chunk pedoman TB paling relevan dari pgvector."""
-    query_vector = embedding_model.embed_query(query)
-
+def search_guidelines(query: str, top_k: int = 4, db: Session | None = None) -> list[dict]:
+    """Cari chunk pedoman TB yang cocok berdasarkan teks."""
+    owns_session = db is None
+    if db is None:
+        db = SessionLocal()
     stmt = (
         select(
-            GuidelineChunk.source,
             GuidelineChunk.content,
-            GuidelineChunk.metadata_,
-            GuidelineChunk.embedding.cosine_distance(query_vector).label("distance"),
+            GuidelineChunk.citation,
         )
-        .order_by("distance")
+        .where(GuidelineChunk.content.ilike(f"%{query}%"))
+        .order_by(GuidelineChunk.chunk_number)
         .limit(top_k)
     )
     rows = db.execute(stmt).all()
 
-    return [
+    results = [
         {
-            "source": row.source,
+            "source": row.citation,
             "content": row.content,
-            "page": (row.metadata_ or {}).get("page"),
-            "file": (row.metadata_ or {}).get("file"),
-            "score": round(1.0 - float(row.distance), 4),
+            "page": None,
+            "file": None,
+            "score": 1.0,
         }
         for row in rows
     ]
+    if owns_session:
+        db.close()
+    return results
