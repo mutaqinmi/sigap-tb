@@ -68,19 +68,16 @@
 	<section class="mt-4 rounded-field border border-line bg-surface p-1">
 		<h2 class="px-2 py-2 text-sm font-bold">Linimasa Status</h2>
 		<ol class="rounded-field border border-line bg-white p-3">
-			{#each steps as [title, note], index (title)}
+			<!-- Like a parcel tracker: a step appears, with its dot and line, once it has happened -->
+			{#each steps.slice(0, reached) as [title, note], index (title)}
 				<li class="relative pb-5 pl-9 last:pb-0" style:animation-delay="{index * 90}ms">
-					{#if index < steps.length - 1}
+					{#if index < reached - 1}
 						<span class="absolute top-5 bottom-0 left-2.5 border-l border-dashed border-line"
 						></span>
 					{/if}
-					<span
-						class={[
-							'absolute top-0 left-0 size-5 rounded-full border-4',
-							index < reached ? 'border-primary bg-white' : 'border-line bg-line'
-						]}
+					<span class="absolute top-0 left-0 size-5 rounded-full border-4 border-primary bg-white"
 					></span>
-					{#if index < reached && data.moments[index]}
+					{#if data.moments[index]}
 						<span class="block text-xs text-muted">
 							{stamp.format(data.moments[index]).replace(' pukul ', ', ').replace('.', ':')}
 						</span>
