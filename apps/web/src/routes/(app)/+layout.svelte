@@ -10,7 +10,9 @@
 	// Screens below the sample list and the camera have no bottom bar in the design;
 	// the desktop sidebar stays
 	const focused = $derived(
-		page.route.id?.startsWith('/(app)/sampel/') || page.route.id === '/(app)/pindai'
+		page.route.id?.startsWith('/(app)/sampel/') ||
+			page.route.id === '/(app)/pindai' ||
+			page.route.id === '/(app)/data-kesehatan'
 	);
 
 	// The patient reaches the assistant from a floating button instead of the menu

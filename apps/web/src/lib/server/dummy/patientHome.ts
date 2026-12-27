@@ -1,3 +1,5 @@
+import { getHealthData } from './patientHealth.ts';
+
 // Synthetic data only. Changes live in memory until the server restarts.
 const takenOn = new Map<string, string>();
 
@@ -9,8 +11,7 @@ const today = () =>
 
 export const patientHome = (username: string) => ({
 	diagnosis: 'TB Paru',
-	// The health data form will set this once it exists
-	hasHealthData: false,
+	hasHealthData: getHealthData(username) !== null,
 	medication: {
 		name: 'OAT Combo 3 Tablet',
 		time: '07.00',
