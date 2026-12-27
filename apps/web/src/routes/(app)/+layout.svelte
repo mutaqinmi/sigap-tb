@@ -13,7 +13,8 @@
 		page.route.id?.startsWith('/(app)/sampel/') ||
 			page.route.id === '/(app)/pindai' ||
 			page.route.id === '/(app)/data-kesehatan' ||
-			page.route.id === '/(app)/notifikasi'
+			page.route.id === '/(app)/notifikasi' ||
+			page.route.id === '/(app)/asisten'
 	);
 
 	// The patient reaches the assistant from a floating button instead of the menu
