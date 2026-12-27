@@ -1,6 +1,5 @@
 import type { Component } from 'svelte';
 import {
-	Bot,
 	CalendarDays,
 	CircleUser,
 	History,
@@ -43,7 +42,6 @@ export const NAVIGATION: Record<Role, NavItem[]> = {
 		home,
 		{ slug: 'jadwal', label: 'Jadwal', icon: CalendarDays },
 		{ slug: 'obat', label: 'Obat', icon: Pill },
-		{ slug: 'asisten', label: 'Asisten', icon: Bot },
 		profile
 	]
 };

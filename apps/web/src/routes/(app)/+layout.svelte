@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import AppNav from '#lib/components/AppNav.svelte';
+	import AssistantButton from '#lib/components/patient/AssistantButton.svelte';
 	import { NAVIGATION } from '#lib/navigation.ts';
 	import type { LayoutProps } from './$types';
 
@@ -11,6 +12,11 @@
 	const focused = $derived(
 		page.route.id?.startsWith('/(app)/sampel/') || page.route.id === '/(app)/pindai'
 	);
+
+	// The patient reaches the assistant from a floating button instead of the menu
+	const assistant = $derived(
+		data.user.role === 'pasien' && ['/beranda', '/jadwal', '/obat'].includes(page.url.pathname)
+	);
 </script>
 
 <div class={['min-h-dvh lg:pb-0 lg:pl-64', !focused && 'pb-28']}>
@@ -18,6 +24,10 @@
 		{@render children()}
 	</main>
 </div>
+
+{#if assistant}
+	<AssistantButton expand={page.url.pathname === '/beranda'} />
+{/if}
 
 <div class={[focused && 'max-lg:hidden']}>
 	<AppNav items={NAVIGATION[data.user.role]} />
