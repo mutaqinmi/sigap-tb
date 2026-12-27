@@ -20,7 +20,7 @@
 <svelte:head><title>Beranda · Sigap-TB</title></svelte:head>
 
 {#if data.patient}
-	<PatientHome name={data.user.name} data={data.patient} />
+	<PatientHome data={data.patient} />
 {:else if data.scans && data.codeForm}
 	<div class="mx-auto max-w-md md:max-w-2xl lg:max-w-4xl">
 		<h1 class="text-center text-xl font-semibold">Pindai QR Spesimen</h1>

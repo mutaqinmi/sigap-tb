@@ -8,9 +8,9 @@
 	import VisitCard from '#lib/components/patient/VisitCard.svelte';
 	import type { patientHome } from '#lib/server/dummy/patientHome.ts';
 
-	type Props = { name: string; data: ReturnType<typeof patientHome> };
+	type Props = { data: ReturnType<typeof patientHome> };
 
-	let { name, data }: Props = $props();
+	let { data }: Props = $props();
 </script>
 
 <!-- The bottom padding keeps the last card clear of the floating button -->
@@ -20,7 +20,7 @@
 			<img src={avatar} alt="" class="absolute -top-px -left-1 h-11.25 w-13 max-w-none" />
 		</div>
 		<div class="min-w-0 flex-1">
-			<h1 class="truncate text-base leading-6 font-semibold">{name}</h1>
+			<h1 class="truncate text-base leading-6 font-semibold">{data.name}</h1>
 			<p class="text-xs font-medium text-muted">{data.diagnosis}</p>
 		</div>
 		<a
