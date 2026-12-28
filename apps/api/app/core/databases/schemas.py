@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from .models.enums import (
     AdherenceMonitoringStatus,
     ComplaintTriageLevel,
+    IntakeConfirmationStatus,
     MycobacteriumTuberculosisIndication,
     ReportStatus,
     RifampicinResistance,
@@ -265,6 +266,18 @@ class GuidelineQuery(BaseModel):
     question: str = None
 
 
+class ComplaintCreate(BaseModel):
+    patient_id: UUID
+    content: str
+
+    @model_validator(mode="after")
+    def require_content(self) -> "ComplaintCreate":
+        if not self.content.strip():
+            raise ValueError("Complaint content must not be empty")
+        self.content = self.content.strip()
+        return self
+
+
 class ComplaintTriageCreate(BaseModel):
     triage_level: ComplaintTriageLevel
     notes: str | None = None
@@ -295,6 +308,32 @@ class AdherenceMonitoringCreate(BaseModel):
     monitoring_date: date
     status: AdherenceMonitoringStatus
     notes: str | None = None
+
+
+class MedicationIntakeConfirmationCreate(BaseModel):
+    schedule_id: UUID
+    confirmation_date: date
+    status: IntakeConfirmationStatus
+    notes: str | None = None
+
+
+class ScheduleChangeRequestCreate(BaseModel):
+    new_time: time | None = None
+    new_date: date | None = None
+    reason: str
+
+    @model_validator(mode="after")
+    def require_change_and_reason(self) -> "ScheduleChangeRequestCreate":
+        if self.new_time is None and self.new_date is None:
+            raise ValueError("A new time or date is required")
+        if not self.reason.strip():
+            raise ValueError("Reason must not be empty")
+        self.reason = self.reason.strip()
+        return self
+
+
+class PatientCaregiverCreate(BaseModel):
+    caregiver_user_id: UUID
 
 
 class ScheduleChangeReviewCreate(BaseModel):

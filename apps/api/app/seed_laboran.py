@@ -8,7 +8,9 @@ from core.databases.models import (
     Cluster,
     ClusterType,
     LabDailyQuota,
+    MedicationSchedule,
     Patient,
+    PatientCaregiver,
     PatientScreening,
     ScreeningAnswer,
     SpecimenCategory,
@@ -68,6 +70,92 @@ def seed_laboran() -> dict:
             )
             db.add(patient)
             db.flush()
+
+        patient_user = db.scalars(
+            select(User).where(User.username == "pasien_demo")
+        ).first()
+        if patient_user is None:
+            patient_user = User(
+                id=uuid4(),
+                role=UserRole.patient,
+                username="pasien_demo",
+                full_name="Pasien Demo",
+                hashed_password=hasher.hash("pasien123"),
+                is_active=True,
+            )
+            db.add(patient_user)
+            db.flush()
+        elif patient_user.role != UserRole.patient:
+            raise ValueError("pasien_demo is already used by a non-patient")
+        else:
+            patient_user.is_active = True
+            patient_user.is_caregiver = False
+        if patient.user_id not in (None, patient_user.id):
+            raise ValueError("Seed patient is already linked to another user")
+        patient.user_id = patient_user.id
+
+        seeded_caregivers = []
+        for username, full_name in (
+            ("pendamping_demo", "Pendamping Demo 1"),
+            ("pendamping_demo_2", "Pendamping Demo 2"),
+        ):
+            caregiver = db.scalars(
+                select(User).where(User.username == username)
+            ).first()
+            if caregiver is None:
+                caregiver = User(
+                    id=uuid4(),
+                    cluster_id=cluster.id,
+                    role=UserRole.caregiver,
+                    username=username,
+                    full_name=full_name,
+                    hashed_password=hasher.hash("pendamping123"),
+                    is_active=True,
+                    is_caregiver=True,
+                )
+                db.add(caregiver)
+                db.flush()
+            elif caregiver.role != UserRole.caregiver:
+                raise ValueError(f"{username} is already used by a non-caregiver")
+            else:
+                caregiver.cluster_id = cluster.id
+                caregiver.is_caregiver = True
+                caregiver.is_active = True
+
+            assignment = db.get(
+                PatientCaregiver,
+                {
+                    "patient_id": patient.id,
+                    "caregiver_user_id": caregiver.id,
+                },
+            )
+            if assignment is None:
+                db.add(
+                    PatientCaregiver(
+                        patient_id=patient.id,
+                        caregiver_user_id=caregiver.id,
+                    )
+                )
+            seeded_caregivers.append(caregiver)
+
+        demo_schedule = db.scalars(
+            select(MedicationSchedule).where(
+                MedicationSchedule.patient_id == patient.id,
+                MedicationSchedule.medication_name == "OAT Demo",
+            )
+        ).first()
+        if demo_schedule is None:
+            db.add(
+                MedicationSchedule(
+                    patient_id=patient.id,
+                    medication_name="OAT Demo",
+                    dose="1 dosis",
+                    intake_time=time(8, 0),
+                    start_date=date.today(),
+                    is_active=True,
+                    notes="Jadwal demo untuk pengujian API.",
+                )
+            )
 
         existing_screening = db.scalars(
             select(PatientScreening).where(PatientScreening.patient_id == patient.id).limit(1)
@@ -148,6 +236,10 @@ def seed_laboran() -> dict:
             "cluster": cluster.name,
             "laboran_username": laboran.username,
             "laboran_password": "laboran123",
+            "patient_username": patient_user.username,
+            "patient_password": "pasien123",
+            "caregiver_usernames": [caregiver.username for caregiver in seeded_caregivers],
+            "caregiver_password": "pendamping123",
             "patient_id": str(patient.id),
             "specimen_ids": [str(specimen.id) for specimen in seeded_specimens],
         }

@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
@@ -11,18 +11,23 @@ from core.databases.models import (
     AdherenceMonitoringNote,
     MedicationIntakeConfirmation,
     MedicationSchedule,
-    Patient,
     User,
     UserRole,
 )
-from core.databases.schemas import AdherenceMonitoringCreate
+from core.databases.schemas import (
+    AdherenceMonitoringCreate,
+    MedicationIntakeConfirmationCreate,
+)
 from core.services.auth import current_user, require_roles
+from core.services.patient_access import get_accessible_patient
 
 router = APIRouter(
     prefix="/medication-adherence",
     tags=["medication-adherence"],
     dependencies=[Depends(current_user)],
 )
+
+STAFF_ROLES = (UserRole.tb_programmer, UserRole.doctor)
 
 
 @router.get(
@@ -32,6 +37,8 @@ router = APIRouter(
             require_roles(
                 UserRole.tb_programmer,
                 UserRole.doctor,
+                UserRole.patient,
+                UserRole.caregiver,
             )
         )
     ],
@@ -39,13 +46,18 @@ router = APIRouter(
 def get_patient_adherence(
     patient_id: UUID,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.tb_programmer, UserRole.doctor)),
+    user: User = Depends(
+        require_roles(
+            UserRole.tb_programmer,
+            UserRole.doctor,
+            UserRole.patient,
+            UserRole.caregiver,
+        )
+    ),
 ) -> dict:
-    patient = db.get(Patient, patient_id)
-    if patient is None or patient.deleted_at is not None:
-        raise HTTPException(status_code=404, detail="Patient not found")
-    if user.cluster_id is not None and patient.cluster_id != user.cluster_id:
-        raise HTTPException(status_code=404, detail="Patient not found")
+    patient = get_accessible_patient(
+        db, patient_id, user, staff_roles=STAFF_ROLES
+    )
 
     schedules = db.scalars(
         select(MedicationSchedule)
@@ -123,23 +135,91 @@ def get_patient_adherence(
     }
 
 
-@router.post("/confirmations",dependencies=[Depends(require_roles(UserRole.patient, UserRole.caregiver))],)
-def confirm_medication_intake() -> dict:
-    return {"message": "hello world"}
+@router.post(
+    "/confirmations",
+    dependencies=[Depends(require_roles(UserRole.patient, UserRole.caregiver))],
+)
+def confirm_medication_intake(
+    payload: MedicationIntakeConfirmationCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.patient, UserRole.caregiver)),
+) -> dict:
+    schedule = db.get(MedicationSchedule, payload.schedule_id)
+    if schedule is None:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    get_accessible_patient(db, schedule.patient_id, user)
+    if not schedule.is_active:
+        raise HTTPException(status_code=409, detail="Schedule is not active")
+    if (
+        payload.confirmation_date < schedule.start_date
+        or (
+            schedule.end_date is not None
+            and payload.confirmation_date > schedule.end_date
+        )
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Confirmation date is outside the schedule period",
+        )
+    existing = db.scalars(
+        select(MedicationIntakeConfirmation).where(
+            MedicationIntakeConfirmation.schedule_id == schedule.id,
+            MedicationIntakeConfirmation.confirmation_date
+            == payload.confirmation_date,
+        )
+    ).first()
+    if existing is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="Medication intake has already been confirmed for this date",
+        )
+
+    confirmation = MedicationIntakeConfirmation(
+        schedule_id=schedule.id,
+        confirmation_date=payload.confirmation_date,
+        status=payload.status,
+        notes=payload.notes.strip() if payload.notes else None,
+    )
+    db.add(confirmation)
+    db.commit()
+    db.refresh(confirmation)
+    return {
+        "id": str(confirmation.id),
+        "schedule_id": str(confirmation.schedule_id),
+        "confirmation_date": confirmation.confirmation_date.isoformat(),
+        "status": confirmation.status.value,
+        "confirmed_at": confirmation.confirmed_at.isoformat(),
+        "notes": confirmation.notes,
+    }
 
 
-@router.post("/patients/{patient_id}/monitoring",dependencies=[Depends(require_roles(UserRole.tb_programmer))],)
+@router.post(
+    "/patients/{patient_id}/monitoring",
+    dependencies=[
+        Depends(require_roles(UserRole.tb_programmer, UserRole.caregiver))
+    ],
+)
 def record_adherence_monitoring(
     patient_id: UUID,
     payload: AdherenceMonitoringCreate,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.tb_programmer)),
+    user: User = Depends(
+        require_roles(UserRole.tb_programmer, UserRole.caregiver)
+    ),
 ) -> dict:
-    patient = db.get(Patient, patient_id)
-    if patient is None or patient.deleted_at is not None:
-        raise HTTPException(status_code=404, detail="Patient not found")
-    if user.cluster_id is not None and patient.cluster_id != user.cluster_id:
-        raise HTTPException(status_code=404, detail="Patient not found")
+    patient = get_accessible_patient(
+        db,
+        patient_id,
+        user,
+        staff_roles=(UserRole.tb_programmer,),
+    )
+    if user.role == UserRole.caregiver and (
+        payload.notes is None or not payload.notes.strip()
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Caregiver monitoring notes are required",
+        )
     note = AdherenceMonitoringNote(
         patient_id=patient.id,
         monitored_by_id=user.id,
