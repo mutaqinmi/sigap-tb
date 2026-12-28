@@ -18,10 +18,10 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
 		password: "pasien#123"
 	},
 	{
-		username: 'programertb',
-		name: 'Demo Programer TB',
-		role: 'programer_tb',
-		email: 'programertb@example.com',
-		password: "programertb#123"
+		username: 'programer',
+		name: 'Demo Programer',
+		role: 'programer',
+		email: 'programer@example.com',
+		password: "programer#123"
 	}
 ];

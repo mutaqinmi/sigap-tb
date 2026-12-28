@@ -1,10 +1,10 @@
 // Matches the backend UserRole values that have a UI
-export type Role = 'laboran' | 'pasien' | 'programer_tb';
+export type Role = 'laboran' | 'pasien' | 'programer';
 
 export const ROLE_LABELS: Record<Role, string> = {
 	laboran: 'Laboran',
 	pasien: 'Pasien',
-	programer_tb: 'Programer TB'
+	programer: 'Programer'
 };
 
 export type SessionUser = {

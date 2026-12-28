@@ -118,7 +118,7 @@
 		</Card>
 	</form>
 
-	<Card class="md:p-6">
+	<Card class="w-full md:p-6">
 		<h2 class="text-sm font-semibold">Akun Demo Cepat</h2>
 		<p class="text-xs text-muted">Pilih peran untuk mengisi formulir, lalu tekan Masuk.</p>
 		<div class="mt-3 flex flex-wrap gap-2 pb-1">
