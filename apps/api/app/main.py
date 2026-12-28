@@ -1,4 +1,5 @@
 from fastapi import APIRouter, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from routes.auth import router as auth_router
 from routes.specimens import router as specimens_router
@@ -18,6 +19,14 @@ from routes.reminders import router as reminders_router
 
 app = FastAPI()
 api_v1 = APIRouter(prefix="/api/v1")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"]
+)
 
 api_v1.include_router(auth_router)
 api_v1.include_router(specimens_router)
