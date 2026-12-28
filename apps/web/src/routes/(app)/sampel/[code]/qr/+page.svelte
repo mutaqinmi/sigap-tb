@@ -23,7 +23,8 @@
 				<figcaption>
 					<!-- The pot carries only the sample code, never the NIK -->
 					<span class="block font-mono text-2xl font-bold tracking-wider">{data.code}</span>
-					<span class="text-sm text-muted">{data.categoryLabel}</span>
+					<span class="block text-sm text-muted">{data.categoryLabel}</span>
+					<span class="block text-sm text-muted">{data.periodLabel}</span>
 				</figcaption>
 			</figure>
 
@@ -32,10 +33,7 @@
 					<Printer size={18} /> Cetak
 				</Button>
 				<a
-					href={resolve('/(app)/sampel/[patient]/[category]/status', {
-						patient: page.params.patient!,
-						category: page.params.category!
-					})}
+					href={resolve('/(app)/sampel/[code]/status', { code: page.params.code! })}
 					class="mt-2 flex h-11 items-center justify-center text-sm font-semibold text-primary"
 				>
 					Lihat Linimasa Status

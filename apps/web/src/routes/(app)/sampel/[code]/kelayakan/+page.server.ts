@@ -5,9 +5,9 @@ import { deadlineOf, ELIGIBILITY_CHECKS, needsCheck } from '#lib/specimens.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = ({ cookies, params }) => {
-	const specimen = requireSpecimen(cookies, params.patient, params.category);
+	const specimen = requireSpecimen(cookies, params.code);
 	if (!needsCheck(specimen.status)) {
-		redirect(303, resolve('/(app)/sampel/[patient]/[category]', params));
+		redirect(303, resolve('/(app)/sampel/[code]', params));
 	}
 	return { specimen: { ...specimen } };
 };
@@ -16,7 +16,7 @@ const changed = 'Status sampel sudah berubah. Muat ulang halaman.';
 
 export const actions: Actions = {
 	accept: async ({ cookies, params, request }) => {
-		const specimen = requireSpecimen(cookies, params.patient, params.category);
+		const specimen = requireSpecimen(cookies, params.code);
 		if (!needsCheck(specimen.status)) return fail(409, { message: changed });
 
 		const checked = (await request.formData()).getAll('check');
@@ -29,11 +29,11 @@ export const actions: Actions = {
 
 		specimen.status = 'layak';
 		specimen.receivedAt ??= Date.now();
-		redirect(303, resolve('/(app)/sampel/[patient]/[category]', params));
+		redirect(303, resolve('/(app)/sampel/[code]', params));
 	},
 
 	reject: async ({ cookies, params, request }) => {
-		const specimen = requireSpecimen(cookies, params.patient, params.category);
+		const specimen = requireSpecimen(cookies, params.code);
 		if (!needsCheck(specimen.status)) return fail(409, { message: changed });
 
 		const value = (await request.formData()).get('reason');

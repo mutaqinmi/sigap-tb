@@ -1,15 +1,10 @@
 import type { SpecimenDetail } from '#lib/specimens.ts';
-import { findSpecimen } from './specimens.ts';
+import { findByCode } from './specimens.ts';
 
 // Newest first. Stands in for the scan log of today, kept in memory until the server restarts.
-const scanned = [
-	['P-0712A', 'sewaktu'],
-	['P-0711A', 'sewaktu'],
-	['P-0711A', 'pagi']
-];
+const scanned = ['SW-7K3Q9D', 'SW-9RHF6C', 'PG-4M8T2X'];
 
-export const scannedToday = () =>
-	scanned.map(([patient, category]) => ({ ...findSpecimen(patient, category)! }));
+export const scannedToday = () => scanned.map((code) => ({ ...findByCode(code)! }));
 
 export function recordScan(specimen: SpecimenDetail) {
 	// Scanning a sample at the examining facility means it has arrived
@@ -18,9 +13,7 @@ export function recordScan(specimen: SpecimenDetail) {
 		specimen.receivedAt = Date.now();
 	}
 
-	const index = scanned.findIndex(
-		([patient, category]) => patient === specimen.patientCode && category === specimen.category
-	);
+	const index = scanned.indexOf(specimen.code);
 	if (index >= 0) scanned.splice(index, 1);
-	scanned.unshift([specimen.patientCode, specimen.category]);
+	scanned.unshift(specimen.code);
 }

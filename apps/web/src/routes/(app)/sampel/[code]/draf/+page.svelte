@@ -7,7 +7,7 @@
 	import BottomBar from '#lib/components/BottomBar.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
-	import { CATEGORIES, QUANTITY_OPTIONS, RIFAMPICIN_OPTIONS } from '#lib/specimens.ts';
+	import { CATEGORIES, periodLabel, QUANTITY_OPTIONS, RIFAMPICIN_OPTIONS } from '#lib/specimens.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -19,10 +19,7 @@
 	const sent = $derived(Boolean(data.result.approvedAt));
 
 	function edit() {
-		const detail = resolve('/(app)/sampel/[patient]/[category]', {
-			patient: data.specimen.patientCode,
-			category: data.specimen.category
-		});
+		const detail = resolve('/(app)/sampel/[code]', { code: data.specimen.code });
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above
 		void goto(`${detail}?sunting`);
 	}
@@ -46,6 +43,7 @@
 			CATEGORIES.find((item) => item.value === data.specimen.category)!.label,
 			true
 		],
+		['Periode Pemeriksaan', periodLabel(data.specimen)],
 		['Tanggal Pengambilan Sampel', date.format(data.specimen.collectedAt)],
 		['Waktu Pengambilan Sampel', clock(data.specimen.collectedAt)],
 		['Faskes Asal', data.specimen.originFacility],
