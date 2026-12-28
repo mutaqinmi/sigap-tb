@@ -1,10 +1,14 @@
-from datetime import date, datetime, time, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
+import sys
 from uuid import uuid4
+from pathlib import Path
 
 from sqlalchemy import select
 
-from core.databases.engine import SessionLocal
-from core.databases.models import (
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from app.core.databases.engine import SessionLocal
+from app.core.databases.models import (
     Cluster,
     ClusterType,
     LabDailyQuota,
@@ -21,7 +25,7 @@ from core.databases.models import (
     User,
     UserRole,
 )
-from core.services.auth import hasher
+from app.core.services.auth import hasher
 
 
 WIB = timezone(timedelta(hours=7))
