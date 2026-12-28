@@ -50,6 +50,8 @@
 		"zod": "4.6.7"
 	},
 	"dependencies": {
+		"@tanstack/svelte-query": "^6.4.14",
+		"axios": "^1.23.0",
 		"qr-scanner": "1.4.2",
 		"qrcode": "1.5.4"
 	}

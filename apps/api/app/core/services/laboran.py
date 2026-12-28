@@ -2,15 +2,14 @@ from datetime import date, datetime, timezone
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from core.agent.retriever import search_guidelines
 from core.databases.models import (
     AuditLog,
     DailyPlanStatus,
     DailySamplePlan,
-    GuidelineChunk,
-    GuidelineDocument,
     LabDailyQuota,
     ReportStatus,
     RecollectionStatus,
@@ -404,21 +403,8 @@ def approve_report(
 
 
 def query_guidelines(db: Session, question: str) -> dict:
-    terms = [term for term in question.lower().split() if len(term) >= 3]
-    query = select(GuidelineChunk).join(GuidelineDocument).where(
-        GuidelineDocument.is_active.is_(True)
-    )
-    if terms:
-        query = query.where(
-            or_(
-                *[
-                    GuidelineChunk.content.ilike(f"%{term}%")
-                    for term in terms[:8]
-                ]
-            )
-        )
-    chunks = list(db.scalars(query.limit(5)))
-    if not chunks:
+    results = search_guidelines(db, question, top_k=5)
+    if not results:
         return {
             "answer": "Informasi tidak ditemukan dalam pedoman yang tersimpan.",
             "citations": [],
@@ -427,26 +413,26 @@ def query_guidelines(db: Session, question: str) -> dict:
 
     citations = []
     sources = []
-    for chunk in chunks:
-        document = db.get(GuidelineDocument, chunk.document_id)
-        citations.append(chunk.citation)
-        if document is not None:
-            sources.append({
-                "title": document.title,
-                "source_code": document.source_code,
-                "version": document.version,
-                "source_url": document.source_url,
-            })
+    chunks = []
+    for result in results:
+        citation_parts = [result["source"], result["file"]]
+        if result["page"] is not None:
+            citation_parts.append(f"page {result['page']}")
+        citation = ", ".join(part for part in citation_parts if part) or "Source unavailable"
+        citations.append(citation)
+        source = {"source": result["source"], "file": result["file"]}
+        if source not in sources:
+            sources.append(source)
+        chunks.append({
+            "section_title": None,
+            "citation": citation,
+            "content": result["content"],
+            "score": result["score"],
+        })
+
     return {
         "answer": "Informasi yang relevan ditemukan pada pedoman berikut.",
         "citations": citations,
         "sources": sources,
-        "chunks": [
-            {
-                "section_title": chunk.section_title,
-                "citation": chunk.citation,
-                "content": chunk.content,
-            }
-            for chunk in chunks
-        ],
+        "chunks": chunks,
     }
