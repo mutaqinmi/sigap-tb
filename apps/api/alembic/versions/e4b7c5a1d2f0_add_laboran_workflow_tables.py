@@ -139,38 +139,7 @@ def upgrade() -> None:
         sa.UniqueConstraint("batch_id", "specimen_id"),
     )
 
-    op.create_table(
-        "guideline_documents",
-        sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False),
-        sa.Column("title", sa.String(255), nullable=False),
-        sa.Column("source_code", sa.String(100), nullable=False),
-        sa.Column("version", sa.String(50), nullable=False),
-        sa.Column("publisher", sa.String(255), nullable=True),
-        sa.Column("source_url", sa.String(500), nullable=True),
-        sa.Column("published_at", sa.Date(), nullable=True),
-        sa.Column("is_active", sa.Boolean(), server_default=sa.text("TRUE"), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.PrimaryKeyConstraint("id"),
-        sa.UniqueConstraint("source_code", "version"),
-    )
-    op.create_table(
-        "guideline_chunks",
-        sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False),
-        sa.Column("document_id", sa.Uuid(), nullable=False),
-        sa.Column("chunk_number", sa.Integer(), nullable=False),
-        sa.Column("section_title", sa.String(255), nullable=True),
-        sa.Column("content", sa.Text(), nullable=False),
-        sa.Column("citation", sa.String(500), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.ForeignKeyConstraint(["document_id"], ["guideline_documents.id"], ondelete="CASCADE"),
-        sa.PrimaryKeyConstraint("id"),
-    )
-    op.create_index("ix_guideline_chunks_document", "guideline_chunks", ["document_id"])
-
-
 def downgrade() -> None:
-    op.drop_table("guideline_chunks")
-    op.drop_table("guideline_documents")
     op.drop_table("sample_batch_items")
     op.drop_table("sample_batches")
     op.drop_table("daily_sample_plans")

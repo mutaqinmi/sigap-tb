@@ -20,10 +20,8 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    """Upgrade schema."""
-    op.execute("CREATE EXTENSION IF NOT EXISTS vector")
-    # Table creation is owned by the later labor workflow branch.
-    # This branch only enables pgvector and leaves guideline_chunks untouched.
+    """Intentionally no-op: guideline tables are outside migration scope."""
+    pass
 
 
 def downgrade() -> None:

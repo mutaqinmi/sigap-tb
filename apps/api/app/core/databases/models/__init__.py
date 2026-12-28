@@ -40,6 +40,7 @@ from .patients import Patient, PatientScreening
 from .specimens import Specimen, SpecimenEligibilityCheck, TestReport, TestResult
 from .labor import (
     DailySamplePlan,
+    GuidelineChunk,
     GuidelineDocument,
     LabDailyQuota,
     SampleBatch,
@@ -91,6 +92,7 @@ __all__ = [
     "TestResult",
     "TestResultStatus",
     "DailySamplePlan",
+    "GuidelineChunk",
     "GuidelineDocument",
     "LabDailyQuota",
     "SampleBatch",
