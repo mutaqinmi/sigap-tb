@@ -9,8 +9,7 @@ export type ProfileLink = 'health' | 'access' | 'password';
 const LINKS: Record<Role, ProfileLink[]> = {
 	laboran: ['password'],
 	programer_tb: ['access', 'password'],
-	pasien: ['health', 'password'],
-	pendamping: ['password']
+	pasien: ['health', 'password']
 };
 
 // Built on the server, so a role never receives fields that belong to another one.
@@ -35,9 +34,7 @@ export function profileView(username: string) {
 			{ label: 'Tanggal Lahir', value: '18 Februari 1994' },
 			phone,
 			email
-		],
-		// Only who they accompany: no health data or identity numbers of the patient
-		pendamping: [id, email, phone, { label: 'Mendampingi', value: profile.accompanies ?? '-' }]
+		]
 	};
 
 	return {

@@ -6,7 +6,7 @@ const labels = (username: string) => profileView(username)?.rows.map((row) => ro
 describe('profileView', () => {
 	it('shows identity numbers to the patient only', () => {
 		expect(labels('pasien')).toContain('NIK');
-		for (const username of ['laboran', 'programertb', 'pendamping']) {
+		for (const username of ['laboran', 'programertb']) {
 			expect(labels(username)).not.toContain('NIK');
 		}
 	});
@@ -15,7 +15,6 @@ describe('profileView', () => {
 		expect(profileView('laboran')?.links).toEqual(['password']);
 		expect(profileView('programertb')?.links).toEqual(['access', 'password']);
 		expect(profileView('pasien')?.links).toEqual(['health', 'password']);
-		expect(profileView('pendamping')?.links).toEqual(['password']);
 	});
 
 	it('returns nothing for an unknown user', () => {
