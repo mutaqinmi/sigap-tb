@@ -1,7 +1,18 @@
-from fastapi import APIRouter, Depends
+from datetime import date
 
-from core.databases.models import UserRole
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from core.databases.engine import get_db
+from core.databases.models import (
+    MedicationIntakeConfirmation,
+    MedicationSchedule,
+    User,
+    UserRole,
+)
 from core.services.auth import current_user, require_roles
+from core.services.patient_access import accessible_patients
 
 router = APIRouter(
     prefix="/reminders",
@@ -14,5 +25,71 @@ router = APIRouter(
     "/me",
     dependencies=[Depends(require_roles(UserRole.patient, UserRole.caregiver))],
 )
-def get_my_reminders() -> dict:
-    return {"message": "hello world"}
+def get_my_reminders(
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.patient, UserRole.caregiver)),
+) -> dict:
+    today = date.today()
+    patients = accessible_patients(db, user)
+    if not patients:
+        return {"date": today.isoformat(), "reminders": []}
+
+    patient_by_id = {patient.id: patient for patient in patients}
+    schedules = db.scalars(
+        select(MedicationSchedule)
+        .where(
+            MedicationSchedule.patient_id.in_(patient_by_id),
+            MedicationSchedule.is_active.is_(True),
+            (MedicationSchedule.end_date.is_(None))
+            | (MedicationSchedule.end_date >= today),
+        )
+        .order_by(MedicationSchedule.start_date, MedicationSchedule.intake_time)
+    ).all()
+    next_dates = {
+        schedule.id: max(today, schedule.start_date) for schedule in schedules
+    }
+    confirmations = (
+        db.scalars(
+            select(MedicationIntakeConfirmation).where(
+                MedicationIntakeConfirmation.schedule_id.in_(next_dates),
+                MedicationIntakeConfirmation.confirmation_date.in_(
+                    set(next_dates.values())
+                ),
+            )
+        ).all()
+        if next_dates
+        else []
+    )
+    confirmation_by_schedule_date = {
+        (confirmation.schedule_id, confirmation.confirmation_date): confirmation
+        for confirmation in confirmations
+    }
+
+    return {
+        "date": today.isoformat(),
+        "reminders": [
+            {
+                "patient_id": str(schedule.patient_id),
+                "patient_name": patient_by_id[schedule.patient_id].name,
+                "schedule_id": str(schedule.id),
+                "medication_name": schedule.medication_name,
+                "dose": schedule.dose,
+                "intake_time": schedule.intake_time.isoformat(),
+                "reminder_date": next_dates[schedule.id].isoformat(),
+                "status": (
+                    confirmation.status.value
+                    if (
+                        confirmation := confirmation_by_schedule_date.get(
+                            (schedule.id, next_dates[schedule.id])
+                        )
+                    )
+                    else "belum_dikonfirmasi"
+                ),
+            }
+            for schedule in schedules
+            if (
+                schedule.end_date is None
+                or next_dates[schedule.id] <= schedule.end_date
+            )
+        ],
+    }

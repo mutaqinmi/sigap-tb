@@ -15,8 +15,12 @@ from core.databases.models import (
     User,
     UserRole,
 )
-from core.databases.schemas import ScheduleChangeReviewCreate
+from core.databases.schemas import (
+    ScheduleChangeRequestCreate,
+    ScheduleChangeReviewCreate,
+)
 from core.services.auth import current_user, require_roles
+from core.services.patient_access import accessible_patients, get_accessible_patient
 
 router = APIRouter(
     prefix="/schedules",
@@ -25,51 +29,13 @@ router = APIRouter(
 )
 
 
-@router.get(
-    "/me",
-    dependencies=[Depends(require_roles(UserRole.patient, UserRole.caregiver))],
-)
-def get_my_schedule() -> dict:
-    return {"message": "hello world"}
+STAFF_ROLES = (UserRole.tb_programmer, UserRole.doctor)
 
 
-@router.get(
-    "/patients/{patient_id}",
-    dependencies=[
-        Depends(
-            require_roles(
-                UserRole.patient,
-                UserRole.caregiver,
-                UserRole.tb_programmer,
-                UserRole.doctor,
-            )
-        )
-    ],
-)
-def get_patient_schedule(
-    patient_id: UUID,
-    db: Session = Depends(get_db),
-    user: User = Depends(
-        require_roles(
-            UserRole.patient,
-            UserRole.caregiver,
-            UserRole.tb_programmer,
-            UserRole.doctor,
-        )
-    ),
-) -> dict:
-    patient = db.get(Patient, patient_id)
-    if patient is None or patient.deleted_at is not None:
-        raise HTTPException(status_code=404, detail="Patient not found")
-    if user.role in (UserRole.patient, UserRole.caregiver):
-        if patient.user_id != user.id:
-            raise HTTPException(status_code=404, detail="Patient not found")
-    if user.role in (UserRole.tb_programmer, UserRole.doctor) and user.cluster_id is not None:
-        if patient.cluster_id != user.cluster_id:
-            raise HTTPException(status_code=404, detail="Patient not found")
+def serialize_patient_schedule(db: Session, patient: Patient) -> dict:
     schedules = db.scalars(
         select(MedicationSchedule)
-        .where(MedicationSchedule.patient_id == patient_id)
+        .where(MedicationSchedule.patient_id == patient.id)
         .order_by(MedicationSchedule.start_date.desc())
     ).all()
     schedule_ids = [schedule.id for schedule in schedules]
@@ -83,7 +49,7 @@ def get_patient_schedule(
         else []
     )
     return {
-        "patient_id": str(patient_id),
+        "patient_id": str(patient.id),
         "schedules": [
             {
                 "id": str(schedule.id),
@@ -114,12 +80,89 @@ def get_patient_schedule(
     }
 
 
+@router.get(
+    "/me",
+    dependencies=[Depends(require_roles(UserRole.patient, UserRole.caregiver))],
+)
+def get_my_schedule(
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.patient, UserRole.caregiver)),
+) -> dict:
+    return {
+        "patients": [
+            serialize_patient_schedule(db, patient)
+            for patient in accessible_patients(db, user)
+        ]
+    }
+
+
+@router.get(
+    "/patients/{patient_id}",
+    dependencies=[
+        Depends(
+            require_roles(
+                UserRole.patient,
+                UserRole.caregiver,
+                UserRole.tb_programmer,
+                UserRole.doctor,
+            )
+        )
+    ],
+)
+def get_patient_schedule(
+    patient_id: UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(
+        require_roles(
+            UserRole.patient,
+            UserRole.caregiver,
+            UserRole.tb_programmer,
+            UserRole.doctor,
+        )
+    ),
+) -> dict:
+    patient = get_accessible_patient(
+        db, patient_id, user, staff_roles=STAFF_ROLES
+    )
+    return serialize_patient_schedule(db, patient)
+
+
 @router.post(
     "/{schedule_id}/change-requests",
     dependencies=[Depends(require_roles(UserRole.patient, UserRole.caregiver))],
 )
-def request_schedule_change(schedule_id: UUID) -> dict:
-    return {"message": "hello world"}
+def request_schedule_change(
+    schedule_id: UUID,
+    payload: ScheduleChangeRequestCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.patient, UserRole.caregiver)),
+) -> dict:
+    schedule = db.get(MedicationSchedule, schedule_id)
+    if schedule is None:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    get_accessible_patient(db, schedule.patient_id, user)
+    if not schedule.is_active:
+        raise HTTPException(status_code=409, detail="Schedule is not active")
+
+    request = MedicationScheduleChangeRequest(
+        schedule_id=schedule.id,
+        requested_by_id=user.id,
+        new_time=payload.new_time,
+        new_date=payload.new_date,
+        reason=payload.reason,
+    )
+    db.add(request)
+    db.commit()
+    db.refresh(request)
+    return {
+        "id": str(request.id),
+        "schedule_id": str(request.schedule_id),
+        "new_time": request.new_time.isoformat() if request.new_time else None,
+        "new_date": request.new_date.isoformat() if request.new_date else None,
+        "reason": request.reason,
+        "status": request.status.value,
+        "created_at": request.created_at.isoformat(),
+    }
 
 
 @router.post(
@@ -139,9 +182,9 @@ def review_schedule_change(
     if schedule is None:
         raise HTTPException(status_code=404, detail="Schedule not found")
     patient = db.get(Patient, schedule.patient_id)
-    if user.cluster_id is not None and (
-        patient is None or patient.cluster_id != user.cluster_id
-    ):
+    if patient is None or patient.deleted_at is not None:
+        raise HTTPException(status_code=404, detail="Schedule not found")
+    if user.cluster_id is None or patient.cluster_id != user.cluster_id:
         raise HTTPException(status_code=404, detail="Schedule not found")
     request = db.get(MedicationScheduleChangeRequest, request_id)
     if request is None or request.schedule_id != schedule_id:
@@ -154,8 +197,19 @@ def review_schedule_change(
     )
     request.reviewed_by_id = user.id
     request.reviewed_at = datetime.now(timezone.utc)
-    request.doctor_notes = payload.doctor_notes
+    request.doctor_notes = (
+        payload.doctor_notes.strip() if payload.doctor_notes else None
+    )
     if payload.approved:
+        if (
+            request.new_date is not None
+            and schedule.end_date is not None
+            and request.new_date > schedule.end_date
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Requested start date is after the schedule end date",
+            )
         if request.new_time is not None:
             schedule.intake_time = request.new_time
         if request.new_date is not None:

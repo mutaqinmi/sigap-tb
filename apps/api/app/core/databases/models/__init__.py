@@ -36,7 +36,7 @@ from .medications import (
     MedicationSchedule,
     MedicationScheduleChangeRequest,
 )
-from .patients import Patient, PatientScreening
+from .patients import Patient, PatientCaregiver, PatientScreening
 from .specimens import Specimen, SpecimenEligibilityCheck, TestReport, TestResult
 from .labor import (
     DailySamplePlan,
@@ -71,6 +71,7 @@ __all__ = [
     "MedicationSchedule",
     "MedicationScheduleChangeRequest",
     "Patient",
+    "PatientCaregiver",
     "PatientScreening",
     "Referral",
     "ReferralStatus",
