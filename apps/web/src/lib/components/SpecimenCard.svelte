@@ -2,20 +2,19 @@
 	import { ChevronRight } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import SpecimenPot from '#lib/components/SpecimenPot.svelte';
-	import { CATEGORIES, needsCheck, statusOf, type Specimen } from '#lib/specimens.ts';
+	import { CATEGORIES, needsCheck, periodLabel, statusOf, type Specimen } from '#lib/specimens.ts';
 
-	type Props = { specimen: Specimen };
+	// Inside a patient group the patient and period are already in the headings
+	type Props = { specimen: Specimen; grouped?: boolean };
 
-	let { specimen }: Props = $props();
+	let { specimen, grouped = false }: Props = $props();
 
 	const status = $derived(statusOf(specimen));
 	const category = $derived(CATEGORIES.find((item) => item.value === specimen.category)?.label);
 	const href = $derived(
 		resolve(
-			needsCheck(specimen.status)
-				? '/(app)/sampel/[patient]/[category]/kelayakan'
-				: '/(app)/sampel/[patient]/[category]',
-			{ patient: specimen.patientCode, category: specimen.category }
+			needsCheck(specimen.status) ? '/(app)/sampel/[code]/kelayakan' : '/(app)/sampel/[code]',
+			{ code: specimen.code }
 		)
 	);
 </script>
@@ -29,8 +28,10 @@
 		<SpecimenPot class="size-10" />
 	</span>
 	<span class="min-w-0 flex-1">
-		<span class="block font-semibold">{specimen.nik}</span>
-		<span class="block text-xs font-medium text-muted">{category}</span>
+		<span class="block font-semibold">{grouped ? category : specimen.nik}</span>
+		<span class="block text-xs font-medium text-muted">
+			{grouped ? specimen.code : `${category} · ${periodLabel(specimen)}`}
+		</span>
 		<span class={['text-xs', status.color]}>{status.label}</span>
 	</span>
 	<ChevronRight size={20} class="shrink-0 text-primary" />

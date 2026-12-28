@@ -10,8 +10,16 @@ export type SpecimenStatus =
 	| 'diuji'
 	| 'selesai';
 
+// Every examination period takes its own samples, each with its own QR code
+export type SpecimenPeriod = 'awal' | 'bulan_2' | 'bulan_5' | 'tambahan';
+
 export type Specimen = {
 	id: string;
+	// Printed on the pot and stored in its QR, unique for every sample
+	code: string;
+	period: SpecimenPeriod;
+	// Only for the extra evaluation
+	evaluationMonth?: number;
 	patientCode: string;
 	// The patient ID shown to users
 	nik: string;
@@ -44,11 +52,7 @@ export type LabResult = {
 };
 
 export type SpecimenDetail = Specimen & {
-	// Printed on the pot and stored in its QR
-	code: string;
 	testMethod: 'TCM' | 'Mikroskopis';
-	period?: string;
-	evaluationMonth?: number;
 	collectedAt: number;
 	storage: StorageMethod;
 	originFacility: string;
@@ -99,3 +103,32 @@ const STATUS: Record<SpecimenStatus, { label: string; color: string }> = {
 };
 
 export const statusOf = (specimen: Specimen) => STATUS[specimen.status];
+
+export function periodLabel({
+	period,
+	evaluationMonth
+}: Pick<Specimen, 'period' | 'evaluationMonth'>) {
+	if (period === 'awal') return 'Pemeriksaan awal';
+	if (period === 'tambahan') return `Evaluasi tambahan bulan ke-${evaluationMonth}`;
+	return `Evaluasi bulan ke-${period === 'bulan_2' ? 2 : 5}`;
+}
+
+// Treatment order, extra evaluations follow their month
+const periodOrder = ({ period, evaluationMonth = 0 }: Specimen) =>
+	({ awal: 0, bulan_2: 2, bulan_5: 5, tambahan: evaluationMonth })[period];
+
+// Patients keep the order of the list. Inside a patient the latest period comes first.
+export function groupByPatient<T extends Specimen>(specimens: T[]) {
+	const patients = Map.groupBy(specimens, (item) => item.patientCode);
+
+	return [...patients].map(([patientCode, items]) => {
+		const sorted = items.toSorted((a, b) => periodOrder(b) - periodOrder(a));
+		const periods = Map.groupBy(sorted, periodLabel);
+		return {
+			patientCode,
+			nik: items[0].nik,
+			total: items.length,
+			periods: [...periods].map(([label, samples]) => ({ label, samples }))
+		};
+	});
+}

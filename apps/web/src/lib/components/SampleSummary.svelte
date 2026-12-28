@@ -1,7 +1,13 @@
 <script lang="ts">
 	import Countdown from '#lib/components/Countdown.svelte';
 	import SpecimenPot from '#lib/components/SpecimenPot.svelte';
-	import { CATEGORIES, deadlineOf, STORAGE, type SpecimenDetail } from '#lib/specimens.ts';
+	import {
+		CATEGORIES,
+		deadlineOf,
+		periodLabel,
+		STORAGE,
+		type SpecimenDetail
+	} from '#lib/specimens.ts';
 
 	type Props = { specimen: SpecimenDetail };
 
@@ -16,6 +22,7 @@
 		['ID Pasien', specimen.nik],
 		['Metode Uji', specimen.testMethod],
 		['Kategori Sampel', CATEGORIES.find((item) => item.value === specimen.category)!.label],
+		['Periode Pemeriksaan', periodLabel(specimen)],
 		['Tanggal Pengambilan Sampel', date.format(specimen.collectedAt)],
 		['Waktu Pengambilan Sampel', time.format(specimen.collectedAt).replace(':', ' : ')],
 		['Faskes Asal', specimen.originFacility],

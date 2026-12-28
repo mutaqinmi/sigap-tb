@@ -8,7 +8,13 @@
 	import Button from '#lib/components/Button.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
 	import SpecimenPot from '#lib/components/SpecimenPot.svelte';
-	import { CATEGORIES, needsCheck, statusOf, type SpecimenDetail } from '#lib/specimens.ts';
+	import {
+		CATEGORIES,
+		needsCheck,
+		periodLabel,
+		statusOf,
+		type SpecimenDetail
+	} from '#lib/specimens.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -38,12 +44,9 @@
 		CATEGORIES.find((option) => option.value === item.category)?.label;
 
 	const hrefOf = (item: SpecimenDetail) =>
-		resolve(
-			needsCheck(item.status)
-				? '/(app)/sampel/[patient]/[category]/kelayakan'
-				: '/(app)/sampel/[patient]/[category]',
-			{ patient: item.patientCode, category: item.category }
-		);
+		resolve(needsCheck(item.status) ? '/(app)/sampel/[code]/kelayakan' : '/(app)/sampel/[code]', {
+			code: item.code
+		});
 
 	const tabs = $derived([
 		{ label: 'Daftar Sampel', href: resolve('/(app)/riwayat'), current: !report },
@@ -107,7 +110,9 @@
 							<span class="block text-sm text-muted">
 								{date.format(item.collectedAt)} · {item.testMethod}
 							</span>
-							<span class="block text-xs font-medium text-muted">{categoryOf(item)}</span>
+							<span class="block text-xs font-medium text-muted">
+								{categoryOf(item)} · {periodLabel(item)}
+							</span>
 							<span class={['block text-xs', statusOf(item).color]}>{statusOf(item).label}</span>
 						</span>
 						<ChevronRight size={20} class="shrink-0 text-primary" />

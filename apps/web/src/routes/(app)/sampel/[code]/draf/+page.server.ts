@@ -5,10 +5,10 @@ import type { Actions, PageServerLoad } from './$types';
 import { ageOf, findPatient } from '#lib/server/dummy/patients.ts';
 
 export const load: PageServerLoad = ({ cookies, params }) => {
-	const specimen = requireSpecimen(cookies, params.patient, params.category);
+	const specimen = requireSpecimen(cookies, params.code);
 	// A draft only exists once the laboran has filled in the result
 	if (!specimen.result) {
-		redirect(303, resolve('/(app)/sampel/[patient]/[category]', params));
+		redirect(303, resolve('/(app)/sampel/[code]', params));
 	}
 
 	const patient = findPatient(specimen.nik);
@@ -23,7 +23,7 @@ export const load: PageServerLoad = ({ cookies, params }) => {
 export const actions: Actions = {
 	// Human approval: nothing is sent before the laboran signs the draft
 	approve: ({ cookies, params }) => {
-		const specimen = requireSpecimen(cookies, params.patient, params.category);
+		const specimen = requireSpecimen(cookies, params.code);
 		if (specimen.status !== 'diuji' || !specimen.result) {
 			return fail(409, { message: 'Draf ini sudah dikirim atau belum lengkap.' });
 		}

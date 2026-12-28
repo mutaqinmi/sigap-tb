@@ -8,7 +8,7 @@ import { DESTINATION_FACILITIES, ORIGIN_FACILITY } from '#lib/server/dummy/facil
 import { findPatient } from '#lib/server/dummy/patients.ts';
 import { getSessionUser } from '#lib/server/dummy/session.ts';
 import { addSpecimen } from '#lib/server/dummy/specimens.ts';
-import type { SpecimenCategory } from '#lib/specimens.ts';
+import type { SpecimenCategory, SpecimenPeriod } from '#lib/specimens.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ parent }) => {
@@ -54,12 +54,12 @@ export const actions: Actions = {
 		}
 
 		const category = data.category as SpecimenCategory;
-		const added = addSpecimen({
+		const specimen = addSpecimen({
 			patientCode: patient.code,
 			nik: patient.nik,
 			category,
 			testMethod: methodOf(data.period) === 'TCM' ? 'TCM' : 'Mikroskopis',
-			period: data.period,
+			period: data.period as SpecimenPeriod,
 			evaluationMonth: data.period === 'tambahan' ? Number(data.evaluation_month) : undefined,
 			collectedAt,
 			storage: data.storage === 'fridge' ? 'refrigerator' : 'suhu_ruangan',
@@ -67,15 +67,17 @@ export const actions: Actions = {
 			examiningFacility: data.facility,
 			notes: data.notes.trim() || undefined
 		});
-		if (!added) {
-			return setError(form, 'category', 'Sampel pasien untuk kategori ini sudah terdaftar.', {
-				status: 409
-			});
+		if (!specimen) {
+			return setError(
+				form,
+				'category',
+				'Sampel kategori ini pada periode tersebut sudah terdaftar.',
+				{
+					status: 409
+				}
+			);
 		}
 
-		redirect(
-			303,
-			resolve('/(app)/sampel/[patient]/[category]/qr', { patient: patient.code, category })
-		);
+		redirect(303, resolve('/(app)/sampel/[code]/qr', { code: specimen.code }));
 	}
 };

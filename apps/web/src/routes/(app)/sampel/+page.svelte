@@ -3,7 +3,7 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import Button from '#lib/components/Button.svelte';
-	import SpecimenCard from '#lib/components/SpecimenCard.svelte';
+	import PatientSpecimens from '#lib/components/PatientSpecimens.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -22,10 +22,10 @@
 		<Plus size={18} /> Ajukan Sampel Baru
 	</Button>
 
-	<ul class="mt-4 grid gap-4 md:grid-cols-2">
-		{#each data.specimens as specimen, index (specimen.id)}
+	<ul class="mt-4 grid items-start gap-4 md:grid-cols-2">
+		{#each data.patients as patient, index (patient.patientCode)}
 			<li class="item" style:animation-delay="{index * 40}ms">
-				<SpecimenCard {specimen} />
+				<PatientSpecimens {patient} />
 			</li>
 		{:else}
 			<li class="col-span-full text-center text-sm text-muted">Belum ada sampel.</li>
