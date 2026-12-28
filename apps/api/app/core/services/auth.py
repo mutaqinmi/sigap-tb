@@ -28,7 +28,7 @@ def unauthorized(detail: str) -> HTTPException:
     return HTTPException(401, detail)
 
 
-def authenticate_user(db: Session, credentials: UserLogin) -> User:
+def authenticate_user(credentials: UserLogin, db: Session = Depends(get_db)) -> User:
     user = db.scalars(
         select(User).where(User.username == credentials.username)
     ).first()
@@ -37,16 +37,6 @@ def authenticate_user(db: Session, credentials: UserLogin) -> User:
     ):
         raise unauthorized("username or password is incorrect")
     return user
-
-
-def revoke_access_token(db: Session, payload: dict) -> None:
-    db.add(
-        RevokedToken(
-            jti=payload["jti"],
-            expires_at=datetime.fromtimestamp(payload["exp"], tz=timezone.utc),
-        )
-    )
-    db.commit()
 
 
 def get_payload(
@@ -69,8 +59,23 @@ def get_payload(
 
     return payload
 
-def current_user(payload: dict = Depends(get_payload)) -> str:
-    return payload["sub"]
+
+def revoke_access_token(payload: dict = Depends(get_payload), db: Session = Depends(get_db)) -> None:
+    db.add(
+        RevokedToken(
+            jti=payload["jti"],
+            expires_at=datetime.fromtimestamp(payload["exp"], tz=timezone.utc),
+        )
+    )
+    db.commit()
+
+
+def current_user(payload: dict = Depends(get_payload), db: Session = Depends(get_db)) -> User:
+    user = db.get(User, payload["sub"])
+    if not user or not user.is_active or user.deleted_at is not None:
+        raise unauthorized("Unauthorized")
+    return user
+
 
 def require_roles(*allowed_roles: UserRole):
     def role_dependency(
@@ -109,9 +114,9 @@ def current_lab_technician(
         raise HTTPException(status_code=403, detail="Laboran role required")
     return user
 
-def create_access_token(username: str) -> str:
+def create_access_token(user: User) -> str:
     payload = {
-        "sub": username,
+        "sub": str(user.id),
         "jti": str(uuid.uuid4()),
         "exp": datetime.now(timezone.utc) + timedelta(minutes=EXPIRE_MINUTES),
     }

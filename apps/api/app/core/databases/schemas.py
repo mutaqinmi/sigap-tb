@@ -18,6 +18,7 @@ from .models.enums import (
     TestMethod,
     TestResultQuantity,
     TestResultStatus,
+    UserRole,
 )
 
 
@@ -28,7 +29,17 @@ class UserLogin(BaseModel):
 
 class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-    id: int
+    id: UUID
+    role: UserRole
+    username: str
+    email: str | None
+    full_name: str
+    last_login_at: datetime | None
+
+
+class MeResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    user: UserResponse
 
 
 class SpecimenCreate(BaseModel):
