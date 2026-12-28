@@ -28,5 +28,5 @@
 		<h1 class="text-center text-xl font-semibold">Data Kesehatan Awal</h1>
 	</header>
 
-	<HealthForm data={data.form} saved={data.saved} />
+	<HealthForm data={data.form} saved={data.saved} byCompanion={data.byCompanion} />
 </div>

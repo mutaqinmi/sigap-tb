@@ -17,6 +17,10 @@ describe('profileView', () => {
 		expect(profileView('pasien')?.links).toEqual(['health', 'password']);
 	});
 
+	it('hides the password menu from a companion', () => {
+		expect(profileView('pasien', true)?.links).toEqual(['health']);
+	});
+
 	it('returns nothing for an unknown user', () => {
 		expect(profileView('tidak-ada')).toBeNull();
 	});

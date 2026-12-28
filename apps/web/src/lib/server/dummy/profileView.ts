@@ -14,7 +14,7 @@ const LINKS: Record<Role, ProfileLink[]> = {
 
 // Built on the server, so a role never receives fields that belong to another one.
 // Synthetic data only; the NIK and phone numbers are deliberately fake.
-export function profileView(username: string) {
+export function profileView(username: string, companion = false) {
 	const account = findAccount(username);
 	if (!account) return null;
 
@@ -41,6 +41,7 @@ export function profileView(username: string) {
 		name: profile.fullName,
 		subtitle: account.role === 'pasien' ? 'TB Paru' : ROLE_LABELS[account.role],
 		rows: rows[account.role],
-		links: LINKS[account.role]
+		// A companion shares the patient account but must not be able to lock the patient out
+		links: LINKS[account.role].filter((link) => !(companion && link === 'password'))
 	};
 }

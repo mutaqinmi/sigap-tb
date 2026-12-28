@@ -1,5 +1,5 @@
 import { redirect } from '@sveltejs/kit';
-import { getSessionUser } from '#lib/server/dummy/session.ts';
+import { getCompanion, getSessionUser } from '#lib/server/dummy/session.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = ({ cookies, url }) => {
@@ -9,5 +9,8 @@ export const load: LayoutServerLoad = ({ cookies, url }) => {
 	const user = getSessionUser(cookies);
 	if (!user) redirect(303, '/login');
 
-	return { user };
+	const companion = getCompanion(cookies);
+	if (user.role === 'pasien' && companion === undefined) redirect(303, '/pengguna');
+
+	return { user, companion: companion === true };
 };
