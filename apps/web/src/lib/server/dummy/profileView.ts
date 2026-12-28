@@ -9,13 +9,12 @@ export type ProfileLink = 'health' | 'access' | 'password';
 const LINKS: Record<Role, ProfileLink[]> = {
 	laboran: ['password'],
 	programer_tb: ['access', 'password'],
-	pasien: ['health', 'password'],
-	pendamping: ['password']
+	pasien: ['health', 'password']
 };
 
 // Built on the server, so a role never receives fields that belong to another one.
 // Synthetic data only; the NIK and phone numbers are deliberately fake.
-export function profileView(username: string) {
+export function profileView(username: string, companion = false) {
 	const account = findAccount(username);
 	if (!account) return null;
 
@@ -35,15 +34,14 @@ export function profileView(username: string) {
 			{ label: 'Tanggal Lahir', value: '18 Februari 1994' },
 			phone,
 			email
-		],
-		// Only who they accompany: no health data or identity numbers of the patient
-		pendamping: [id, email, phone, { label: 'Mendampingi', value: profile.accompanies ?? '-' }]
+		]
 	};
 
 	return {
 		name: profile.fullName,
 		subtitle: account.role === 'pasien' ? 'TB Paru' : ROLE_LABELS[account.role],
 		rows: rows[account.role],
-		links: LINKS[account.role]
+		// A companion shares the patient account but must not be able to lock the patient out
+		links: LINKS[account.role].filter((link) => !(companion && link === 'password'))
 	};
 }

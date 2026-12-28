@@ -14,7 +14,7 @@
 	<PageTitle title="Daftar Obat dan Jadwal Minum" />
 
 	<div class="rise">
-		<Panel title="Jadwal Minum Obat">
+		<Panel title={data.companion ? 'Jadwal Minum Obat Pasien' : 'Jadwal Minum Obat'}>
 			<MedicationCard {...data.medication} />
 		</Panel>
 	</div>

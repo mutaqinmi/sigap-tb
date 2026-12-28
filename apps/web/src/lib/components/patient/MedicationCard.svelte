@@ -4,9 +4,9 @@
 	import { enhance } from '$app/forms';
 	import pill from '#lib/assets/patient/pill.svg';
 
-	type Props = { name: string; time: string; taken: boolean };
+	type Props = { name: string; time: string; taken: boolean; companionTime: string | null };
 
-	let { name, time, taken }: Props = $props();
+	let { name, time, taken, companionTime }: Props = $props();
 
 	let pending = $state(false);
 
@@ -45,6 +45,11 @@
 			<span in:fade={{ duration }}>{taken ? 'Obat Sudah Diminum' : 'Tandai Sudah Diminum'}</span>
 		{/key}
 	</button>
+	{#if companionTime}
+		<p class="pt-2 text-center text-xs text-[#668efb]" in:fade={{ duration }}>
+			Dikonfirmasi oleh pendamping, {companionTime}
+		</p>
+	{/if}
 </form>
 
 <style>

@@ -23,12 +23,5 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
 		role: 'programer_tb',
 		email: 'programertb@example.com',
 		password: "programertb#123"
-	},
-	{
-		username: 'pendamping',
-		name: 'Demo Pendamping',
-		role: 'pendamping',
-		email: 'pendamping@example.com',
-		password: "pendamping#123"
 	}
 ];

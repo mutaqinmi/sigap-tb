@@ -16,11 +16,13 @@ from core.databases.models import (
     UserRole,
 )
 from core.databases.schemas import (
+    ComplaintCreate,
     ComplaintEscalationCreate,
     ComplaintFollowUpCreate,
     ComplaintTriageCreate,
 )
 from core.services.auth import current_user, require_roles
+from core.services.patient_access import get_accessible_patient
 
 router = APIRouter(
     prefix="/complaints",
@@ -71,8 +73,21 @@ def serialize_complaint(item: Complaint, patient: Patient | None = None) -> dict
     "",
     dependencies=[Depends(require_roles(UserRole.patient, UserRole.caregiver))],
 )
-def submit_complaint() -> dict:
-    return {"message": "hello world"}
+def submit_complaint(
+    payload: ComplaintCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.patient, UserRole.caregiver)),
+) -> dict:
+    patient = get_accessible_patient(db, payload.patient_id, user)
+    complaint = Complaint(
+        patient_id=patient.id,
+        content=payload.content,
+        status=ComplaintStatus.new,
+    )
+    db.add(complaint)
+    db.commit()
+    db.refresh(complaint)
+    return serialize_complaint(complaint, patient)
 
 
 @router.get(

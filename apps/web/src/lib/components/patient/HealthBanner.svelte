@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { ArrowRight } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import illustration from '#lib/assets/patient/health-banner.png';
 </script>
 
@@ -21,6 +22,7 @@
 		href={resolve('/(app)/[section]', { section: 'data-kesehatan' })}
 		class="absolute bottom-4 left-4 flex items-center gap-2 rounded-full bg-white px-3 py-2 text-[11px] font-semibold text-primary transition active:scale-95"
 	>
-		Isi Data Kesehatan <ArrowRight size={14} />
+		{page.data.companion ? 'Isi Data Pasien' : 'Isi Data Kesehatan'}
+		<ArrowRight size={14} />
 	</a>
 </section>

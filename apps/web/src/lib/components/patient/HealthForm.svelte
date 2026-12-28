@@ -17,9 +17,10 @@
 	type Props = {
 		data: SuperValidated<Infer<typeof healthDataSchema>>;
 		saved: HealthData | null;
+		byCompanion: boolean;
 	};
 
-	let { data, saved }: Props = $props();
+	let { data, saved, byCompanion }: Props = $props();
 
 	// superForm takes the initial value once and tracks the form itself
 	// svelte-ignore state_referenced_locally
@@ -78,6 +79,10 @@
 					{$errors.other?.[0] ?? 'Isi keluhan yang dirasakan'}
 				</p>
 			</div>
+		{/if}
+
+		{#if saved && byCompanion}
+			<p class="pt-3 text-center text-xs text-[#668efb]">Data diisi oleh pendamping</p>
 		{/if}
 	</Panel>
 
