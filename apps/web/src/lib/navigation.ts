@@ -43,7 +43,5 @@ export const NAVIGATION: Record<Role, NavItem[]> = {
 		{ slug: 'jadwal', label: 'Jadwal', icon: CalendarDays },
 		{ slug: 'obat', label: 'Obat', icon: Pill },
 		profile
-	],
-	// No design yet: the companion only gets the home screen and their profile
-	pendamping: [home, profile]
+	]
 };

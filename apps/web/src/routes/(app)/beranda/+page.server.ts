@@ -4,7 +4,7 @@ import { zod4 } from 'sveltekit-superforms/adapters';
 import { specimenCodeSchema } from '#lib/schemas/specimen.ts';
 import { markTaken, patientHome } from '#lib/server/dummy/patientHome.ts';
 import { scannedToday } from '#lib/server/dummy/scans.ts';
-import { getSessionUser } from '#lib/server/dummy/session.ts';
+import { getCompanion, getSessionUser } from '#lib/server/dummy/session.ts';
 import { findByCode } from '#lib/server/dummy/specimens.ts';
 import { openSpecimen } from '#lib/server/openSpecimen.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -28,7 +28,7 @@ export const actions: Actions = {
 	taken: ({ cookies }) => {
 		const user = getSessionUser(cookies);
 		if (user?.role !== 'pasien') error(404, 'Halaman tidak ditemukan');
-		markTaken(user.username);
+		markTaken(user.username, getCompanion(cookies) === true);
 	},
 
 	// Manual sample code, used when the QR cannot be read
