@@ -6,6 +6,7 @@ import { markTaken, patientHome } from '#lib/server/dummy/patientHome.ts';
 import { scannedToday } from '#lib/server/dummy/scans.ts';
 import { getCompanion, getSessionUser } from '#lib/server/dummy/session.ts';
 import { findByCode } from '#lib/server/dummy/specimens.ts';
+import { staffHome } from '#lib/server/staffHome.ts';
 import { openSpecimen } from '#lib/server/openSpecimen.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -13,6 +14,9 @@ export const load: PageServerLoad = async ({ parent }) => {
 	const { user } = await parent();
 	if (user.role === 'pasien') {
 		return { scans: null, codeForm: null, patient: patientHome(user.username) };
+	}
+	if (user.role === 'programer_tb') {
+		return { scans: null, codeForm: null, patient: null, staff: staffHome(user.username) };
 	}
 	// The other roles without a design keep the placeholder
 	if (user.role !== 'laboran') return { scans: null, codeForm: null, patient: null };

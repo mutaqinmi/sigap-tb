@@ -8,6 +8,7 @@
 	import PatientHome from '#lib/components/patient/PatientHome.svelte';
 	import SpecimenCard from '#lib/components/SpecimenCard.svelte';
 	import SpecimenPot from '#lib/components/SpecimenPot.svelte';
+	import StaffHome from '#lib/components/staff/StaffHome.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -19,7 +20,9 @@
 
 <svelte:head><title>Beranda · Sigap-TB</title></svelte:head>
 
-{#if data.patient}
+{#if data.staff}
+	<StaffHome data={data.staff} />
+{:else if data.patient}
 	<PatientHome data={data.patient} />
 {:else if data.scans && data.codeForm}
 	<div class="mx-auto max-w-md md:max-w-2xl lg:max-w-4xl">

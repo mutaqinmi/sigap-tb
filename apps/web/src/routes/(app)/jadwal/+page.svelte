@@ -1,7 +1,7 @@
 <script lang="ts">
-	import Card from '#lib/components/Card.svelte';
 	import PageTitle from '#lib/components/patient/PageTitle.svelte';
 	import VisitCard from '#lib/components/patient/VisitCard.svelte';
+	import StaffSchedule from '#lib/components/staff/StaffSchedule.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -24,11 +24,8 @@
 			{/each}
 		</ul>
 	</div>
-{:else}
-	<h1 class="text-xl font-bold">Jadwal</h1>
-	<Card class="mt-4">
-		<p class="text-sm text-muted">Halaman ini menunggu desain yang disepakati.</p>
-	</Card>
+{:else if data.staff}
+	<StaffSchedule data={data.staff} />
 {/if}
 
 <style>

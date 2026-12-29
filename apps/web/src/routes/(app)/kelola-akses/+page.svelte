@@ -1,0 +1,108 @@
+<script lang="ts">
+	import { ChevronRight, Plus, Search } from '@lucide/svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
+	import PageHeader from '#lib/components/staff/PageHeader.svelte';
+	import Tabs from '#lib/components/staff/Tabs.svelte';
+	import type { PageProps } from './$types';
+
+	const TABS = [
+		{ value: 'pasien', label: 'Pasien' },
+		{ value: 'laboran', label: 'Laboran' }
+	];
+
+	let { data }: PageProps = $props();
+
+	let tab = $state(page.url.searchParams.get('tab') === 'laboran' ? 'laboran' : 'pasien');
+	let search = $state('');
+
+	const label = $derived(TABS.find((item) => item.value === tab)?.label);
+	const found = $derived.by(() => {
+		const text = search.trim().toLowerCase();
+		return data.accounts.filter(
+			(item) =>
+				item.kind === tab &&
+				[item.name, item.id].some((value) => value.toLowerCase().includes(text))
+		);
+	});
+
+	// Coming back from a detail page opens the same tab again
+	function changed(next: string) {
+		const query = next === 'pasien' ? '' : `?tab=${next}`;
+		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the path comes from resolve()
+		void goto(`${resolve('/(app)/kelola-akses')}${query}`, { replace: true, reset: false });
+	}
+</script>
+
+<svelte:head><title>Kelola Akun Akses · Sigap-TB</title></svelte:head>
+
+<div class="mx-auto max-w-md md:max-w-2xl">
+	<PageHeader title="Kelola Akun Akses" back={resolve('/(app)/[section]', { section: 'profil' })} />
+
+	<div class="mt-4">
+		<Tabs label="Jenis akun" tabs={TABS} bind:value={tab} onchange={changed} />
+	</div>
+
+	<div class="relative mt-5">
+		<input
+			type="search"
+			bind:value={search}
+			aria-label="Cari nama atau ID"
+			placeholder="Cari nama atau ID"
+			class="h-12 w-full rounded-field border border-line bg-white pr-11 pl-4 text-sm focus:border-primary focus:outline-none"
+		/>
+		<Search size={18} class="pointer-events-none absolute top-3.75 right-4 text-primary" />
+	</div>
+
+	<div class="mt-5 flex min-h-11 items-center justify-between gap-3">
+		<h2 class="font-semibold">Akun {label}</h2>
+		<a
+			href={tab === 'pasien' ? resolve('/(app)/pasien/baru') : resolve('/(app)/kelola-akses/baru')}
+			class="flex h-11 shrink-0 items-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-white transition active:scale-95"
+		>
+			<Plus size={16} />
+			{label}
+		</a>
+	</div>
+
+	<ul class="mt-3 grid gap-4">
+		{#each found as item, index (item.id)}
+			<li class="rise" style:animation-delay="{Math.min(index, 6) * 0.05}s">
+				<a
+					href={resolve('/(app)/kelola-akses/[id]', { id: item.id })}
+					class="flex min-h-18 items-center gap-3 rounded-lg border border-line bg-white px-4 py-3 transition active:scale-[0.98] active:bg-primary-soft"
+				>
+					<span class="min-w-0 flex-1">
+						<span class="block text-xs text-muted">{item.id}</span>
+						<span class="block truncate font-semibold text-primary" title={item.name}>
+							{item.name}
+						</span>
+					</span>
+					{#if item.requested}
+						<span
+							class="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800"
+						>
+							Minta reset
+						</span>
+					{/if}
+					<ChevronRight size={18} class="shrink-0 text-primary" />
+				</a>
+			</li>
+		{:else}
+			<li
+				class="rounded-lg border border-dashed border-line px-3.5 py-6 text-center text-sm text-muted"
+			>
+				Akun tidak ditemukan.
+			</li>
+		{/each}
+	</ul>
+</div>
+
+<style>
+	@media (prefers-reduced-motion: no-preference) {
+		.rise {
+			animation: rise 0.35s ease-out backwards;
+		}
+	}
+</style>

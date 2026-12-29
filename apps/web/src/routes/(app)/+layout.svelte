@@ -11,6 +11,10 @@
 	// the desktop sidebar stays
 	const focused = $derived(
 		page.route.id?.startsWith('/(app)/sampel/') ||
+			page.route.id?.startsWith('/(app)/pasien/') ||
+			page.route.id?.startsWith('/(app)/jadwal/') ||
+			page.route.id?.startsWith('/(app)/keluhan/') ||
+			page.route.id?.startsWith('/(app)/kelola-akses') ||
 			page.route.id === '/(app)/pindai' ||
 			page.route.id === '/(app)/data-kesehatan' ||
 			page.route.id === '/(app)/notifikasi' ||

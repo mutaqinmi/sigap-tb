@@ -1,56 +1,20 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { Lock, User } from '@lucide/svelte';
-	import { setMessage, superForm } from 'sveltekit-superforms';
+	import { superForm } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
 	import Button from '#lib/components/Button.svelte';
 	import Card from '#lib/components/Card.svelte';
 	import TextField from '#lib/components/TextField.svelte';
 	import { loginSchema } from '#lib/schemas/auth.ts';
 	import type { PageProps } from './$types';
-	import { createMutation } from '@tanstack/svelte-query';
-	import { api } from '#lib/api.ts';
-	import { isAxiosError } from 'axios';
-	import { goto } from '$app/navigation';
-	
+
 	let { data }: PageProps = $props();
 
-	type LoginPayload = {
-		username: string;
-		password: string;
-	};
-
-	const loginMutation = createMutation(() => ({
-		mutationFn: async (payload: { username: string; password: string }) => {
-			try {
-				const res = await api.post<LoginPayload>("/auth/login", payload);
-				return res.data;
-			} catch (error) {
-				if (isAxiosError(error) && error.response?.status === 401) {
-					throw new Error('Username atau kata sandi salah.', { cause: error });
-				}
-
-				throw new Error('Terjadi kesalahan saat masuk.', { cause: error });
-			}
-		}
-	}));
-	
+	// superForm takes the initial value once and tracks the form itself
 	// svelte-ignore state_referenced_locally
 	const { form, errors, message, submitting, enhance } = superForm(data.form, {
-		SPA: true,
-		validators: zod4Client(loginSchema),
-		async onUpdate({ form }) {
-			if(!form.valid) return;
-
-			try {
-				await loginMutation.mutateAsync(form.data);
-
-				return goto(resolve('beranda'));
-			} catch (error) {
-				const errorMessage = error instanceof Error ? error.message : 'Terjadi kesalahan saat masuk.';
-				setMessage(form, errorMessage);
-			}
-		}
+		validators: zod4Client(loginSchema)
 	});
 
 	function fill(demo: { username: string; password: string }) {
@@ -63,7 +27,7 @@
 
 <svelte:head><title>Masuk · Sigap-TB</title></svelte:head>
 
-<main class="flex flex-col space-y-4 min-h-dvh items-center justify-center px-5 py-8 md:bg-surface">
+<main class="flex min-h-dvh flex-col items-center justify-center space-y-4 px-5 py-8 md:bg-surface">
 	<form method="POST" class="w-full max-w-sm space-y-4 md:max-w-md" use:enhance>
 		<Card class="space-y-4 md:p-8">
 			<div class="flex flex-col items-center text-center">
@@ -124,6 +88,7 @@
 		<div class="mt-3 flex flex-wrap gap-2 pb-1">
 			{#each data.demos as demo (demo.username)}
 				<button
+					type="button"
 					onclick={() => fill(demo)}
 					aria-pressed={$form.username === demo.username}
 					class={[
