@@ -6,14 +6,14 @@ const labels = (username: string) => profileView(username)?.rows.map((row) => ro
 describe('profileView', () => {
 	it('shows identity numbers to the patient only', () => {
 		expect(labels('pasien')).toContain('NIK');
-		for (const username of ['laboran', 'programertb']) {
+		for (const username of ['laboran', 'programer']) {
 			expect(labels(username)).not.toContain('NIK');
 		}
 	});
 
 	it('gives each role its own menu', () => {
 		expect(profileView('laboran')?.links).toEqual(['password']);
-		expect(profileView('programertb')?.links).toEqual(['access', 'password']);
+		expect(profileView('programer')?.links).toEqual(['access', 'password']);
 		expect(profileView('pasien')?.links).toEqual(['health', 'password']);
 	});
 

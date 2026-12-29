@@ -42,7 +42,7 @@
 								<span
 									class={[
 										'flex size-[42px] shrink-0 items-center justify-center rounded-full',
-										item.kind === 'obat'
+										item.kind === 'obat' || item.kind === 'keluhan'
 											? 'bg-[#fff3e3] text-[#f0b04a]'
 											: 'bg-[#e6f4f7] text-primary'
 									]}

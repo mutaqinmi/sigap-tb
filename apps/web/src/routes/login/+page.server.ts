@@ -1,10 +1,10 @@
 import { redirect } from '@sveltejs/kit';
-import { superValidate } from 'sveltekit-superforms';
+import { message, superValidate } from 'sveltekit-superforms';
 import { zod4 } from 'sveltekit-superforms/adapters';
 import { loginSchema } from '#lib/schemas/auth.ts';
-import { getSessionUser } from '#lib/server/dummy/session.ts';
+import { findAccount, getSessionUser, startSession } from '#lib/server/dummy/session.ts';
 import { ROLE_LABELS } from '#lib/roles.ts';
-import type { PageServerLoad } from './$types';
+import type { Actions, PageServerLoad } from './$types';
 import { DEMO_ACCOUNTS } from '#lib/server/dummy/accounts.ts';
 
 export const load: PageServerLoad = async ({ cookies, url }) => {
@@ -19,4 +19,24 @@ export const load: PageServerLoad = async ({ cookies, url }) => {
 			password: account.password
 		}))
 	};
+};
+
+// Demo session only, the login API is not used yet
+export const actions: Actions = {
+	default: async ({ request, cookies }) => {
+		const form = await superValidate(request, zod4(loginSchema));
+		const { username, password } = form.data;
+		// Never send the password back to the browser
+		form.data.password = '';
+
+		if (!form.valid) return message(form, '', { status: 400 });
+
+		const account = findAccount(username);
+		if (!account || account.password !== password) {
+			return message(form, 'Username atau kata sandi salah.', { status: 401 });
+		}
+
+		startSession(cookies, account);
+		redirect(303, '/beranda');
+	}
 };

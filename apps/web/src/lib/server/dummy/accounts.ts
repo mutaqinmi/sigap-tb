@@ -20,7 +20,7 @@ export const DEMO_ACCOUNTS: DemoAccount[] = [
 	{
 		username: 'programer',
 		name: 'Demo Programer',
-		role: 'programer',
+		role: 'programer_tb',
 		email: 'programer@example.com',
 		password: "programer#123"
 	}
