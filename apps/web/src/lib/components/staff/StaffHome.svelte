@@ -33,7 +33,7 @@
 		{
 			title: 'Keluhan Baru',
 			count: data.complaintCount,
-			href: resolve('/(app)/[section]', { section: 'keluhan' })
+			href: resolve('/(app)/keluhan')
 		}
 	]);
 </script>
