@@ -45,4 +45,4 @@ def logout(response: Response):
 
 @router.get("/me", response_model=MeResponse)
 def get_current_user(user: User = Depends(current_user)):
-    return {"user": user}
+    return { "user": user }
