@@ -1,6 +1,7 @@
 // Data the Programer TB keeps about each registered patient. Synthetic only; everything lives
 // in memory until the server restarts. The list of patients itself stays in patients.ts, so a
 // patient registered here can also be picked by the laboran.
+import type { MedicationForm } from '#lib/schemas/medication.ts';
 import type { PatientForm } from '#lib/schemas/patient.ts';
 import type { SpecimenDetail, SpecimenPeriod } from '#lib/specimens.ts';
 import { PATIENTS, type Patient } from './patients.ts';
@@ -20,7 +21,14 @@ const records = new Map<string, PatientRecord>([
 const recordOf = (code: string): PatientRecord => records.get(code) ?? { stage: 'terduga' };
 
 export const listPatients = () =>
-	PATIENTS.map(({ code, nik, name }) => ({ code, nik, name, stage: recordOf(code).stage }));
+	PATIENTS.map(({ code, nik, name, sex }) => ({
+		code,
+		nik,
+		name,
+		sex,
+		stage: recordOf(code).stage,
+		hasResult: releasedResults(code).length > 0
+	}));
 
 export function patientDetail(code: string) {
 	const patient = PATIENTS.find((item) => item.code === code);
@@ -111,7 +119,21 @@ const VISITS = [
 // New patients have no treatment yet
 const TREATED = new Set(['P-0711A', 'P-0707E']);
 
-export const medicationsOf = (code: string) => (TREATED.has(code) ? MEDICATIONS : []);
+const prescribed = new Map<string, typeof MEDICATIONS>();
+
+export const medicationsOf = (code: string) => [
+	...(TREATED.has(code) ? MEDICATIONS : []),
+	...(prescribed.get(code) ?? [])
+];
+
+// Returns false when the patient already has this medicine
+export function addMedication(code: string, data: MedicationForm): boolean {
+	if (medicationsOf(code).some((item) => item.name === data.name)) return false;
+
+	const item = { name: data.name, time: `Pukul ${data.time}`, dose: `1 x ${data.tablets} tablet` };
+	prescribed.set(code, [...(prescribed.get(code) ?? []), item]);
+	return true;
+}
 export const visitsOf = (code: string) => (TREATED.has(code) ? VISITS : []);
 
 // Stands in for the summary the agent would draft for the Programer TB to review

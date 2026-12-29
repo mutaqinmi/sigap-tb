@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ChevronRight, FileText } from '@lucide/svelte';
+	import { ChevronRight, FileText, Plus } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -27,7 +27,7 @@
 
 	let { data }: PageProps = $props();
 
-	let tab = $state('pasien');
+	let tab = $state(page.url.searchParams.get('tab') === 'obat' ? 'obat' : 'pasien');
 	let confirming = $state(false);
 	let pending = $state(false);
 
@@ -126,6 +126,12 @@
 						{/each}
 					</ul>
 				</Panel>
+				<a
+					href={resolve('/(app)/pasien/[code]/obat', { code: patient.code })}
+					class="flex h-12 items-center justify-center gap-2 rounded-full border border-primary text-sm font-bold text-primary transition active:scale-95"
+				>
+					<Plus size={18} /> Tambah Obat
+				</a>
 			{:else}
 				<Panel title="Jadwal Pasien">
 					<ul class="grid gap-3">

@@ -1,5 +1,6 @@
 import { nowJakarta, todayJakarta } from '#lib/schemas/schedule.ts';
 import { addDays, sessionsOn } from './dummy/clinicSchedules.ts';
+import { pendingRequestCount } from './dummy/scheduleRequests.ts';
 import { staffHeader } from './staff.ts';
 
 // Anything that is not a real date falls back to today
@@ -20,6 +21,7 @@ export function staffSchedule(username: string, requested: string | null) {
 		header: staffHeader(username),
 		date,
 		today,
+		requests: pendingRequestCount(),
 		days: [-1, 0, 1].map((offset) => addDays(date, offset)),
 		sessions: sessionsOn(date).map((session) => ({
 			...session,

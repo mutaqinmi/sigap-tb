@@ -1,8 +1,11 @@
 <script lang="ts">
-	import { ChevronRight, Plus, Search } from '@lucide/svelte';
+	import { ChevronRight, Plus, Search, SlidersHorizontal } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import Button from '#lib/components/Button.svelte';
+	import RadioList from '#lib/components/patient/RadioList.svelte';
+	import Sheet from '#lib/components/Sheet.svelte';
 	import StaffHeader from '#lib/components/staff/StaffHeader.svelte';
 	import Tabs from '#lib/components/staff/Tabs.svelte';
 	import type { PageProps } from './$types';
@@ -12,6 +15,9 @@
 		{ value: 'terindikasi', label: 'Terindikasi' }
 	];
 	const FIRST = 5;
+	const SEX = ['Semua', 'Laki-laki', 'Perempuan'] as const;
+	const LAB = ['Semua', 'Hasil sudah keluar', 'Hasil belum keluar'] as const;
+	const ORDER = ['Terbaru', 'Nama A–Z'] as const;
 
 	let { data }: PageProps = $props();
 
@@ -19,15 +25,34 @@
 	// The search text can be a NIK, so it never goes into the address
 	let search = $state('');
 	let all = $state(false);
+	let filtering = $state(false);
+	let sex = $state<string>(SEX[0]);
+	let lab = $state<string>(LAB[0]);
+	let order = $state<string>(ORDER[0]);
+
+	const applied = $derived(
+		[sex !== SEX[0], lab !== LAB[0], order !== ORDER[0]].filter(Boolean).length
+	);
+
+	function reset() {
+		sex = SEX[0];
+		lab = LAB[0];
+		order = ORDER[0];
+	}
 
 	const label = $derived(TABS.find((item) => item.value === tab)?.label);
 	const inTab = $derived(data.patients.filter((item) => item.stage === tab));
 	const found = $derived.by(() => {
 		const text = search.trim().toLowerCase();
-		if (!text) return inTab;
-		return inTab.filter((item) =>
-			[item.name, item.nik, item.code].some((value) => value.toLowerCase().includes(text))
+		const matches = inTab.filter(
+			(item) =>
+				(sex === SEX[0] || item.sex === sex) &&
+				(lab === LAB[0] || item.hasResult === (lab === LAB[1])) &&
+				[item.name, item.nik, item.code].some((value) => value.toLowerCase().includes(text))
 		);
+		return order === ORDER[0]
+			? matches
+			: matches.toSorted((a, b) => a.name.localeCompare(b.name, 'id'));
 	});
 	const visible = $derived(all ? found : found.slice(0, FIRST));
 
@@ -49,15 +74,35 @@
 		<Tabs label="Status pasien" tabs={TABS} bind:value={tab} onchange={changed} />
 	</div>
 
-	<div class="relative mt-5">
-		<input
-			type="search"
-			bind:value={search}
-			aria-label="Cari pasien"
-			placeholder="Cari pasien"
-			class="h-12 w-full rounded-field border border-line bg-white pr-11 pl-4 text-sm focus:border-primary focus:outline-none"
-		/>
-		<Search size={18} class="pointer-events-none absolute top-3.75 right-4 text-primary" />
+	<div class="mt-5 flex gap-2">
+		<div class="relative min-w-0 flex-1">
+			<input
+				type="search"
+				bind:value={search}
+				aria-label="Cari pasien"
+				placeholder="Cari pasien"
+				class="h-12 w-full rounded-field border border-line bg-white pr-11 pl-4 text-sm focus:border-primary focus:outline-none"
+			/>
+			<Search size={18} class="pointer-events-none absolute top-3.75 right-4 text-primary" />
+		</div>
+		<button
+			type="button"
+			onclick={() => (filtering = true)}
+			aria-label={applied ? `Filter, ${applied} dipakai` : 'Filter'}
+			class={[
+				'relative flex size-12 shrink-0 cursor-pointer items-center justify-center rounded-field border text-primary transition active:scale-95',
+				applied ? 'border-primary bg-primary-soft' : 'border-line'
+			]}
+		>
+			<SlidersHorizontal size={18} />
+			{#if applied}
+				<span
+					class="absolute -top-1.5 -right-1.5 flex size-5 items-center justify-center rounded-full bg-primary text-xs font-bold text-white"
+				>
+					{applied}
+				</span>
+			{/if}
+		</button>
 	</div>
 
 	<div class="mt-4 flex min-h-11 items-center justify-between gap-3">
@@ -92,7 +137,7 @@
 				</li>
 			{:else}
 				<li class="col-span-full text-center text-sm text-muted">
-					{search.trim() ? 'Pasien tidak ditemukan.' : 'Belum ada pasien.'}
+					{search.trim() || applied ? 'Pasien tidak ditemukan.' : 'Belum ada pasien.'}
 				</li>
 			{/each}
 		</ul>
@@ -108,6 +153,17 @@
 		</button>
 	{/if}
 </div>
+
+<Sheet bind:open={filtering} label="Filter pasien">
+	<h2 class="text-lg font-bold">Filter</h2>
+	<div class="mt-4 grid gap-5">
+		<RadioList name="sex" legend="Jenis Kelamin" options={SEX} bind:value={sex} />
+		<RadioList name="lab" legend="Status Lab" options={LAB} bind:value={lab} />
+		<RadioList name="order" legend="Urutkan" options={ORDER} bind:value={order} />
+	</div>
+	<Button class="mt-6" onclick={() => (filtering = false)}>Terapkan</Button>
+	<Button variant="outline" class="mt-3" onclick={reset}>Atur Ulang</Button>
+</Sheet>
 
 <style>
 	@media (prefers-reduced-motion: no-preference) {

@@ -1,10 +1,10 @@
 <script lang="ts">
-	import { Check, Copy } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import Button from '#lib/components/Button.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import Panel from '#lib/components/patient/Panel.svelte';
+	import NewPassword from '#lib/components/staff/NewPassword.svelte';
 	import PageHeader from '#lib/components/staff/PageHeader.svelte';
 	import type { PageProps } from './$types';
 
@@ -13,27 +13,11 @@
 	let confirming = $state(false);
 	let sending = $state(false);
 	let password = $state('');
-	let copied = $state<boolean>();
 
 	const account = $derived(data.account);
 	const list = $derived(
 		`${resolve('/(app)/kelola-akses')}${account.kind === 'laboran' ? '?tab=laboran' : ''}`
 	);
-
-	async function copy() {
-		try {
-			await navigator.clipboard.writeText(password);
-			copied = true;
-		} catch {
-			// The clipboard is unavailable outside https and localhost
-			copied = false;
-		}
-	}
-
-	function done() {
-		password = '';
-		copied = undefined;
-	}
 </script>
 
 <svelte:head><title>Detail Akun · Sigap-TB</title></svelte:head>
@@ -91,24 +75,4 @@
 	</button>
 </Dialog>
 
-<Dialog open={Boolean(password)} label="Kata sandi baru" onclose={done}>
-	<h2 class="text-lg font-bold">Password berhasil dibuat</h2>
-	<p class="mt-1 text-sm">Berikan kepada <strong>{account.name}</strong></p>
-	<div class="mt-5 flex items-center gap-2 rounded-field bg-primary-soft py-2 pr-2 pl-4">
-		<output class="min-w-0 flex-1 text-xl font-semibold tracking-widest break-all text-primary">
-			{password}
-		</output>
-		<button
-			type="button"
-			onclick={copy}
-			aria-label="Salin kata sandi"
-			class="flex size-11 shrink-0 cursor-pointer items-center justify-center text-primary"
-		>
-			{#if copied}<Check size={20} />{:else}<Copy size={20} />{/if}
-		</button>
-	</div>
-	<p role="status" class="mt-2 min-h-4 text-xs text-muted">
-		{#if copied}Tersalin.{:else if copied === false}Tidak bisa menyalin, catat manual.{/if}
-	</p>
-	<Button class="mt-3" onclick={done}>Selesai</Button>
-</Dialog>
+<NewPassword {password} name={account.name} ondone={() => (password = '')} />

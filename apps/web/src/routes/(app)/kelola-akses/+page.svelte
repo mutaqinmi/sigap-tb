@@ -57,14 +57,13 @@
 
 	<div class="mt-5 flex min-h-11 items-center justify-between gap-3">
 		<h2 class="font-semibold">Akun {label}</h2>
-		{#if tab === 'pasien'}
-			<a
-				href={resolve('/(app)/pasien/baru')}
-				class="flex h-11 shrink-0 items-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-white transition active:scale-95"
-			>
-				<Plus size={16} /> Pasien
-			</a>
-		{/if}
+		<a
+			href={tab === 'pasien' ? resolve('/(app)/pasien/baru') : resolve('/(app)/kelola-akses/baru')}
+			class="flex h-11 shrink-0 items-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-white transition active:scale-95"
+		>
+			<Plus size={16} />
+			{label}
+		</a>
 	</div>
 
 	<ul class="mt-3 grid gap-4">

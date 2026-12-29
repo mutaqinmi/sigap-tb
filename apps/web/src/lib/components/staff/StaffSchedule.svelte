@@ -9,6 +9,7 @@
 			header: { name: string; facility: string; hasUnread: boolean };
 			date: string;
 			today: string;
+			requests: number;
 			days: string[];
 			sessions: {
 				start: string;
@@ -95,6 +96,21 @@
 			Jadwal disimpan.
 		</p>
 	{/if}
+
+	<a
+		href={resolve('/(app)/jadwal/permintaan')}
+		class="mt-4 flex min-h-14 items-center gap-3 rounded-lg border border-[#eaeaea] bg-[#f6f6f6] px-3.5 py-2 transition active:scale-[0.99]"
+	>
+		<span class="min-w-0 flex-1 text-sm font-semibold">Permintaan Perubahan Jadwal</span>
+		{#if data.requests}
+			<span
+				class="shrink-0 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800"
+			>
+				{data.requests} menunggu
+			</span>
+		{/if}
+		<ChevronRight size={18} class="shrink-0 text-primary" />
+	</a>
 
 	<div class="mt-5 flex items-center justify-between gap-3">
 		<h2 class="min-w-0 font-semibold">Sesi {long(data.date)}</h2>
