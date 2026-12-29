@@ -45,7 +45,7 @@
 			try {
 				await loginMutation.mutateAsync(form.data);
 
-				return goto(resolve('beranda'));
+				return goto(resolve('/app'));
 			} catch (error) {
 				const errorMessage = error instanceof Error ? error.message : 'Terjadi kesalahan saat masuk.';
 				setMessage(form, errorMessage);
@@ -99,7 +99,7 @@
 					error={$errors.password}
 				/>
 				<a
-					href={resolve('/lupa-sandi')}
+					href={resolve('/auth/lupa-sandi')}
 					class="ml-auto flex min-h-11 w-fit items-center text-sm font-semibold text-primary underline-offset-2 hover:underline"
 				>
 					Lupa kata sandi?

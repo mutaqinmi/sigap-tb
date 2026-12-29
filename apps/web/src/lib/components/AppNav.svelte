@@ -6,7 +6,7 @@
 	let { items }: { items: NavItem[] } = $props();
 
 	const isActive = (slug: string) =>
-		page.url.pathname === `/${slug}` || page.url.pathname.startsWith(`/${slug}/`);
+		page.url.pathname === `/app/${slug}`;
 </script>
 
 <!-- One nav element: bottom bar below the lg breakpoint, sidebar from lg up -->
@@ -21,7 +21,7 @@
 			{@const active = isActive(item.slug)}
 			<li class="flex-1 lg:flex-none">
 				<a
-					href={resolve('/(app)/[section]', { section: item.slug })}
+					href={resolve('/app/[section]', { section: item.slug })}
 					aria-current={active ? 'page' : undefined}
 					class={[
 						'group flex h-18 flex-col items-center justify-center gap-1 text-[11px]',

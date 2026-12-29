@@ -6,7 +6,7 @@ import type { SessionUser } from "#lib/roles.ts";
 declare global {
 	namespace App {
 		interface Locals {
-			user: SessionUser;
+			user: SessionUser | null;
 		}
 		// interface Error {}
 		// interface PageData {}

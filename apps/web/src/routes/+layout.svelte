@@ -5,7 +5,7 @@
 	import type { LayoutProps } from './$types';
 	import { QueryClient, QueryClientProvider } from '@tanstack/svelte-query'
 
-  const queryClient = new QueryClient()
+	const queryClient = new QueryClient()
 
 	let { children }: LayoutProps = $props();
 

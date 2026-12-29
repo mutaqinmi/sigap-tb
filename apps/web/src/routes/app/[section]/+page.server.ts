@@ -17,7 +17,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 	const extra =
 		user.role === 'pasien'
 			? PATIENT_PAGES[params.section]
-			: user.role === 'programer_tb' && params.section === 'kelola-akses'
+			: user.role === 'programer' && params.section === 'kelola-akses'
 				? 'Kelola Akun Akses'
 				: undefined;
 	const title = item?.label ?? extra;
