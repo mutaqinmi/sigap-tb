@@ -8,6 +8,7 @@
 	import PatientHome from '#lib/components/patient/PatientHome.svelte';
 	import SpecimenCard from '#lib/components/SpecimenCard.svelte';
 	import SpecimenPot from '#lib/components/SpecimenPot.svelte';
+	import StaffHeader from '#lib/components/staff/StaffHeader.svelte';
 	import StaffHome from '#lib/components/staff/StaffHome.svelte';
 	import type { PageProps } from './$types';
 
@@ -26,10 +27,13 @@
 	<PatientHome data={data.patient} />
 {:else if data.scans && data.codeForm}
 	<div class="mx-auto max-w-md md:max-w-2xl lg:max-w-4xl">
-		<h1 class="text-center text-xl font-semibold">Pindai QR Spesimen</h1>
+		{#if data.lab}
+			<StaffHeader name={data.lab.name} facility={data.lab.facility} hasUnread={data.labUnread} />
+		{/if}
+		<h1 class="mt-6 text-base font-semibold">Pindai QR Spesimen</h1>
 
 		<!-- Phone: one column. Tablet: two columns under the scan card. Desktop: list on the right -->
-		<div class="mt-5 md:grid md:grid-cols-2 md:items-start md:gap-x-4">
+		<div class="mt-3 md:grid md:grid-cols-2 md:items-start md:gap-x-4">
 			<div
 				class="rise flex flex-col items-center rounded-xl border border-dashed border-primary bg-[#f6fbfd] p-4 md:col-span-2 lg:col-span-1"
 			>

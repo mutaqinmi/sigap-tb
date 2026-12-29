@@ -4,6 +4,7 @@
 	import { resolve } from '$app/paths';
 	import Button from '#lib/components/Button.svelte';
 	import PatientSpecimens from '#lib/components/PatientSpecimens.svelte';
+	import TitleHeader from '#lib/components/TitleHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -12,7 +13,7 @@
 <svelte:head><title>Daftar Spesimen · Sigap-TB</title></svelte:head>
 
 <div class="mx-auto max-w-md md:max-w-2xl lg:max-w-4xl">
-	<h1 class="flex h-11 items-center justify-center text-xl font-semibold">Daftar Spesimen</h1>
+	<TitleHeader title="Daftar Spesimen" hasUnread={data.labUnread} />
 
 	<Button
 		variant="outline"

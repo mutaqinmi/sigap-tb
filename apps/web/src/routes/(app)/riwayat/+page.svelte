@@ -15,6 +15,7 @@
 		statusOf,
 		type SpecimenDetail
 	} from '#lib/specimens.ts';
+	import TitleHeader from '#lib/components/TitleHeader.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -57,7 +58,7 @@
 <svelte:head><title>Riwayat Lab · Sigap-TB</title></svelte:head>
 
 <div class="mx-auto max-w-md md:max-w-2xl lg:max-w-4xl">
-	<h1 class="flex h-11 items-center justify-center text-xl font-semibold">Riwayat Lab</h1>
+	<TitleHeader title="Riwayat Lab" hasUnread={data.labUnread} />
 
 	<nav class="relative mt-3 grid grid-cols-2" aria-label="Jenis riwayat">
 		{#each tabs as tab (tab.label)}
