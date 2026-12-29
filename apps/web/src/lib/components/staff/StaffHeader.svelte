@@ -15,7 +15,7 @@
 		<p class="truncate text-xs text-muted" title={facility}>{facility}</p>
 	</div>
 	<a
-		href={resolve('/(app)/notifikasi')}
+		href={resolve('/app/notifikasi')}
 		class="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-surface transition active:scale-90"
 	>
 		<Bell size={20} />
