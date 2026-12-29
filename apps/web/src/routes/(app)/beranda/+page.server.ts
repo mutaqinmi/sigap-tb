@@ -3,6 +3,7 @@ import { setError, superValidate } from 'sveltekit-superforms';
 import { zod4 } from 'sveltekit-superforms/adapters';
 import { specimenCodeSchema } from '#lib/schemas/specimen.ts';
 import { markTaken, patientHome } from '#lib/server/dummy/patientHome.ts';
+import { PROFILES } from '#lib/server/dummy/profiles.ts';
 import { scannedToday } from '#lib/server/dummy/scans.ts';
 import { getCompanion, getSessionUser } from '#lib/server/dummy/session.ts';
 import { findByCode } from '#lib/server/dummy/specimens.ts';
@@ -23,6 +24,10 @@ export const load: PageServerLoad = async ({ parent }) => {
 
 	return {
 		scans: scannedToday(),
+		lab: {
+			name: PROFILES[user.username].fullName ?? user.name,
+			facility: PROFILES[user.username].facility ?? ''
+		},
 		codeForm: await superValidate(zod4(specimenCodeSchema)),
 		patient: null
 	};

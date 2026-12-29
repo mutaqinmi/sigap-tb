@@ -3,10 +3,22 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { scale } from 'svelte/transition';
 	import { enhance } from '$app/forms';
+	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	// Go back to the screen the bell was tapped on
+	const origins: Record<string, string> = {
+		'/sampel': resolve('/(app)/sampel'),
+		'/riwayat': resolve('/(app)/riwayat')
+	};
+	let back = $state(resolve('/(app)/beranda') as string);
+	afterNavigate(({ from }) => {
+		const origin = origins[from?.url.pathname ?? ''];
+		if (origin) back = origin;
+	});
 
 	const duration = $derived(prefersReducedMotion.current ? 0 : 200);
 </script>
@@ -15,13 +27,15 @@
 
 <div class="mx-auto max-w-md">
 	<header class="grid grid-cols-[44px_1fr_44px] items-center pb-5">
+		<!-- eslint-disable svelte/no-navigation-without-resolve -- built with resolve() above -->
 		<a
-			href={resolve('/(app)/beranda')}
+			href={back}
 			aria-label="Kembali"
 			class="flex size-11 items-center justify-center rounded-full text-primary transition active:scale-90"
 		>
 			<ArrowLeft size={24} />
 		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
 		<h1 class="text-center text-xl font-semibold">Notifikasi</h1>
 	</header>
 
@@ -36,7 +50,7 @@
 							<!-- Only an unread item has something to do when tapped -->
 							<button
 								type="submit"
-								disabled={!item.unread}
+								disabled={!item.unread && !('href' in item)}
 								class="flex w-full items-start gap-4 py-4 text-left transition-colors enabled:cursor-pointer enabled:active:bg-[#f6f6f6]"
 							>
 								<span

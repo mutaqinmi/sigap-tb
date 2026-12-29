@@ -1,3 +1,4 @@
+import { hasUnread } from '#lib/server/dummy/labNotifications.ts';
 import { redirect } from '@sveltejs/kit';
 import { getCompanion, getSessionUser } from '#lib/server/dummy/session.ts';
 import type { LayoutServerLoad } from './$types';
@@ -12,5 +13,6 @@ export const load: LayoutServerLoad = ({ cookies, url }) => {
 	const companion = getCompanion(cookies);
 	if (user.role === 'pasien' && companion === undefined) redirect(303, '/pengguna');
 
-	return { user, companion: companion === true };
+	const labUnread = user.role === 'laboran' && hasUnread(user.username);
+	return { user, companion: companion === true, labUnread };
 };
