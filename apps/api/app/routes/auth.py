@@ -1,14 +1,14 @@
 from fastapi import APIRouter, Depends, Response
-from sqlalchemy.orm import Session
 
-from core.databases.schemas import UserLogin
-from core.databases.engine import get_db
+from core.databases.models.identity import User
+from core.databases.schemas import MeResponse
 from core.services.auth import (
     COOKIE_SECURE,
+    EXPIRE_MINUTES,
     authenticate_user,
     create_access_token,
-    get_payload,
     revoke_access_token,
+    current_user
 )
 
 router = APIRouter(
@@ -17,9 +17,8 @@ router = APIRouter(
 )
 
 @router.post("/login")
-def login(response: Response, credentials: UserLogin, db: Session = Depends(get_db)):
-    user = authenticate_user(db, credentials)
-    token = create_access_token(user.username)
+def login(response: Response, user: User = Depends(authenticate_user)):
+    token = create_access_token(user)
 
     response.set_cookie(
         key="access_token",
@@ -27,18 +26,13 @@ def login(response: Response, credentials: UserLogin, db: Session = Depends(get_
         httponly=True,
         secure=COOKIE_SECURE,
         samesite="lax",
-        max_age=3600
+        max_age=EXPIRE_MINUTES * 60
     )
 
     return {"message": "Login successful"}
 
-@router.get("/logout")
-def logout(
-    response: Response,
-    payload: dict = Depends(get_payload),
-    db: Session = Depends(get_db),
-):
-    revoke_access_token(db, payload)
+@router.get("/logout", dependencies=[Depends(revoke_access_token)])
+def logout(response: Response):
     response.delete_cookie(
         key="access_token",
         httponly=True,
@@ -47,3 +41,8 @@ def logout(
     )
 
     return {"message": "Logout successful"}
+
+
+@router.get("/me", response_model=MeResponse)
+def get_current_user(user: User = Depends(current_user)):
+    return {"user": user}

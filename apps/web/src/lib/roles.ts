@@ -8,7 +8,10 @@ export const ROLE_LABELS: Record<Role, string> = {
 };
 
 export type SessionUser = {
-	username: string;
-	name: string;
-	role: Role;
+	id: string;
+    role: Role;
+    username: string;
+    email: string;
+    full_name: string;
+    last_login: Date;
 };
