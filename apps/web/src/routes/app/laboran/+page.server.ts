@@ -1,4 +1,4 @@
-import { error, fail, redirect } from '@sveltejs/kit';
+import { error, fail } from '@sveltejs/kit';
 import { setError, superValidate } from 'sveltekit-superforms';
 import { zod4 } from 'sveltekit-superforms/adapters';
 import { specimenCodeSchema } from '#lib/schemas/specimen.ts';
@@ -8,9 +8,8 @@ import { openSpecimen } from '#lib/server/openSpecimen.ts';
 import type { Specimen } from '#lib/specimens.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
-	if (!locals.user) redirect(302, '/auth/login');
-	if (locals.user.role !== 'laboran') error(404, 'Halaman tidak ditemukan');
+export const load: PageServerLoad = async ({ parent }) => {
+	const { user } = await parent();
 
 	return {
 		//! Hardcoded, should be fetched from the database.
@@ -44,7 +43,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			}
 		] satisfies Specimen[],
 		lab: {
-			name: locals.user.full_name,
+			name: user.full_name,
 			//! Hardcoded, should be fetched from the database.
 			facility: 'Puskesmas Mangkubumi'
 		},

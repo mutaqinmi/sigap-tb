@@ -1,13 +1,12 @@
 import { listPatients } from '#lib/server/dummy/patientRecords.ts';
-import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals }) => {
-	if(!locals.user) redirect(302, '/auth/login');
+export const load: PageServerLoad = async ({ parent }) => {
+	const { user } = await parent();
 
 	return {
 		//! Hardcoded, should be fetched from the database.
-		header: { name: locals.user.full_name, facility: 'Puskesmas Kecamatan', hasUnread: true },
+		header: { name: user.full_name, facility: 'Puskesmas Kecamatan', hasUnread: true },
 		patients: listPatients()
 	};
 };

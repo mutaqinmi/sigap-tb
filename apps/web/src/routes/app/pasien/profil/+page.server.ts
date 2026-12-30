@@ -2,14 +2,13 @@ import { error, redirect } from '@sveltejs/kit';
 import { endSession, getSessionUser } from '#lib/server/dummy/session.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals }) => {
-	if (!locals.user) redirect(303, '/auth/login');
-	if (locals.user.role !== 'pasien') error(404, 'Halaman tidak ditemukan');
+export const load: PageServerLoad = async ({ parent }) => {
+	const { user } = await parent();
 
 	return {
 		//! Hardcoded, should be fetched from the database.
 		profile: {
-			name: locals.user.full_name,
+			name: user.full_name,
 			subtitle: 'TB Paru',
 			rows: [
 				{ label: 'ID Pengguna', value: 'PSN-001' },
@@ -17,7 +16,7 @@ export const load: PageServerLoad = ({ locals }) => {
 				{ label: 'Jenis Kelamin', value: 'Laki-laki' },
 				{ label: 'Tanggal Lahir', value: '18 Februari 1994' },
 				{ label: 'No HP', value: '081234567890' },
-				{ label: 'Email', value: locals.user.email }
+				{ label: 'Email', value: user.email }
 			]
 		}
 	};

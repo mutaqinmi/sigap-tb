@@ -1,11 +1,7 @@
-import { error, redirect } from '@sveltejs/kit';
-import { endSession, getSessionUser } from '#lib/server/dummy/session.ts';
-import type { Actions, PageServerLoad } from './$types';
+import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals }) => {
-	const user = locals.user;
-	if (!user) redirect(303, '/auth/login');
-	if (user.role !== 'laboran') error(404, 'Halaman tidak ditemukan');
+export const load: PageServerLoad = async ({ parent }) => {
+	const { user } = await parent();
 
 	return {
 		//! Hardcoded, should be fetched from the database.
@@ -20,12 +16,4 @@ export const load: PageServerLoad = ({ locals }) => {
 			]
 		}
 	};
-};
-
-export const actions: Actions = {
-	logout: ({ cookies }) => {
-		if (getSessionUser(cookies)?.role !== 'laboran') error(404, 'Halaman tidak ditemukan');
-		endSession(cookies);
-		redirect(303, '/auth/login');
-	}
 };

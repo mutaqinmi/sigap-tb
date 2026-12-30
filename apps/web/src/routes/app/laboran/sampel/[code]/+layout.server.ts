@@ -5,10 +5,9 @@ import { specimenQrText } from '#lib/qr.ts';
 import { CATEGORIES, periodLabel } from '#lib/specimens.ts';
 import type { LayoutServerLoad } from './$types';
 
-export const load: LayoutServerLoad = async ({ parent, params }) => {
-	const { user } = await parent();
+export const load: LayoutServerLoad = async ({ params }) => {
 	const specimen = findByCode(params.code);
-	if (user.role !== 'laboran' || !specimen) error(404, 'Halaman tidak ditemukan');
+	if (!specimen) error(404, 'Halaman tidak ditemukan');
 
 	return {
 		...specimenTiming(specimen),

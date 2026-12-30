@@ -12,7 +12,6 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ parent }) => {
 	const { user } = await parent();
-	if (user.role !== 'pasien') error(404, 'Halaman tidak ditemukan');
 
 	const saved = getHealthData(user.username);
 

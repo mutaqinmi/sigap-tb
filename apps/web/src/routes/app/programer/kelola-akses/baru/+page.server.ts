@@ -9,8 +9,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 type Created = { name: string; password: string };
 
-export const load: PageServerLoad = async ({ parent }) => {
-	requireStaff((await parent()).user);
+export const load: PageServerLoad = async () => {
 	return { form: await superValidate<typeof laboranSchema._output, Created>(zod4(laboranSchema)) };
 };
 

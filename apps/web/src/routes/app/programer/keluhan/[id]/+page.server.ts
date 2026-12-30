@@ -4,9 +4,7 @@ import { getSessionUser } from '#lib/server/dummy/session.ts';
 import { requireStaff } from '#lib/server/staff.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ params, parent }) => {
-	requireStaff((await parent()).user);
-
+export const load: PageServerLoad = ({ params }) => {
 	const complaint = findComplaint(params.id);
 	if (!complaint) error(404, 'Keluhan tidak ditemukan');
 
