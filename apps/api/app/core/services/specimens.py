@@ -1,3 +1,4 @@
+import secrets
 from datetime import datetime, timedelta, timezone
 from math import ceil
 from uuid import UUID, uuid4
@@ -30,6 +31,34 @@ STORAGE_DURATIONS = {
     SpecimenStorageMethod.room_temperature: timedelta(hours=24),
     SpecimenStorageMethod.refrigerator: timedelta(days=7),
 }
+QR_CODE_PREFIXES = {
+    SpecimenCategory.morning: "PG",
+    SpecimenCategory.spot: "SW",
+}
+# Same unambiguous alphabet as the web label generator (no 0, O, 1, I, L)
+QR_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
+QR_CODE_BODY_LENGTH = 6
+
+
+def generate_qr_code(
+    db: Session,
+    category: SpecimenCategory,
+    reserved_codes: set[str] | None = None,
+) -> str:
+    """Generate a unique short QR code like PG-4M8T2X or SW-7K3Q9D."""
+    prefix = QR_CODE_PREFIXES[category]
+    for _ in range(20):
+        body = "".join(
+            secrets.choice(QR_CODE_ALPHABET) for _ in range(QR_CODE_BODY_LENGTH)
+        )
+        qr_code = f"{prefix}-{body}"
+        if (reserved_codes is None or qr_code not in reserved_codes) and db.scalar(
+            select(Specimen.id).where(Specimen.qr_code == qr_code)
+        ) is None:
+            if reserved_codes is not None:
+                reserved_codes.add(qr_code)
+            return qr_code
+    raise HTTPException(status_code=500, detail="Unable to generate a unique specimen QR code")
 
 
 def calculate_storage_deadline(
@@ -67,7 +96,7 @@ def create_specimen(db: Session, specimen_data: SpecimenCreate) -> Specimen:
     specimen_id = uuid4()
     specimen = Specimen(
         id=specimen_id,
-        qr_code=f"SIGAP-TB:SPUTUM:{specimen_id}",
+        qr_code=generate_qr_code(db, specimen_data.category),
         patient_id=specimen_data.patient_id,
         test_method=specimen_data.test_method,
         collected_at=collected_at,
@@ -78,6 +107,7 @@ def create_specimen(db: Session, specimen_data: SpecimenCreate) -> Specimen:
         origin_cluster_id=specimen_data.origin_cluster_id,
         examining_cluster_id=specimen_data.examining_cluster_id,
         notes=specimen_data.notes,
+        category=specimen_data.category,
     )
     db.add(specimen)
     db.commit()
@@ -85,10 +115,15 @@ def create_specimen(db: Session, specimen_data: SpecimenCreate) -> Specimen:
     return specimen
 
 
-def get_specimen(db: Session, specimen_id: UUID) -> Specimen:
-    """Get one specimen by its ID. Raises HTTPException if not found or deleted."""
-    specimen = db.get(Specimen, specimen_id)
-    if specimen is None or specimen.deleted_at is not None:
+def get_specimen(db: Session, qr_code: str) -> Specimen:
+    """Get one specimen by its QR code. Raises HTTPException if not found or deleted."""
+    specimen = db.scalars(
+        select(Specimen).where(
+            Specimen.qr_code == qr_code,
+            Specimen.deleted_at.is_(None),
+        )
+    ).first()
+    if specimen is None:
         raise HTTPException(status_code=404, detail="Specimen not found")
     return specimen
 
@@ -186,11 +221,12 @@ def register_patient_and_specimens(
         raise HTTPException(status_code=422, detail="Specimen collection time cannot be in the future")
 
     specimens = []
+    reserved_codes: set[str] = set()
     for category in categories:
         specimen_id = uuid4()
         specimen = Specimen(
             id=specimen_id,
-            qr_code=f"SIGAP-TB:{category.value.upper()}:{specimen_id}",
+            qr_code=generate_qr_code(db, category, reserved_codes),
             patient_id=patient.id,
             origin_cluster_id=payload.origin_cluster_id,
             examining_cluster_id=payload.examining_cluster_id,

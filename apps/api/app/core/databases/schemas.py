@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 from .models.enums import (
     AdherenceMonitoringStatus,
     ComplaintTriageLevel,
+    Gender,
     IntakeConfirmationStatus,
     MycobacteriumTuberculosisIndication,
     ReportStatus,
@@ -51,7 +52,7 @@ class SpecimenCreate(BaseModel):
     origin_cluster_id: UUID
     examining_cluster_id: UUID
     notes: str | None
-    category: SpecimenCategory | None = None
+    category: SpecimenCategory
 
 
 class SpecimenRead(BaseModel):
@@ -79,6 +80,84 @@ class PatientRegistration(BaseModel):
     date_of_birth: date
     phone_number: str
     medical_record_number: str | None = None
+
+
+class PatientListItem(BaseModel):
+    id: UUID
+    code: str
+    medical_record_number: str | None
+    national_id: str | None
+    name: str
+    gender: str | None
+    date_of_birth: date | None
+    phone_number: str | None
+    stage: str
+    has_result: bool
+
+
+class PatientCreate(BaseModel):
+    name: str
+    national_id: str | None = None
+    medical_record_number: str | None = None
+    gender: Gender | None = None
+    date_of_birth: date | None = None
+    phone_number: str | None = None
+    address: str | None = None
+    cluster_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def normalize_fields(self) -> "PatientCreate":
+        self.name = self.name.strip()
+        if not self.name:
+            raise ValueError("Patient name must not be empty")
+        for field in ("national_id", "medical_record_number", "phone_number", "address"):
+            value = getattr(self, field)
+            if value is not None:
+                normalized = value.strip()
+                setattr(self, field, normalized or None)
+        return self
+
+
+class PatientUpdate(BaseModel):
+    name: str | None = None
+    national_id: str | None = None
+    medical_record_number: str | None = None
+    gender: Gender | None = None
+    date_of_birth: date | None = None
+    phone_number: str | None = None
+    address: str | None = None
+
+    @model_validator(mode="after")
+    def normalize_fields(self) -> "PatientUpdate":
+        if not self.model_fields_set:
+            raise ValueError("At least one field must be provided")
+        if self.name is not None:
+            self.name = self.name.strip()
+            if not self.name:
+                raise ValueError("Patient name must not be empty")
+        for field in ("national_id", "medical_record_number", "phone_number", "address"):
+            value = getattr(self, field)
+            if value is not None:
+                normalized = value.strip()
+                setattr(self, field, normalized or None)
+        return self
+
+
+class PatientRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    user_id: UUID | None
+    cluster_id: UUID | None
+    medical_record_number: str | None
+    national_id: str | None
+    name: str
+    date_of_birth: date | None
+    gender: Gender | None
+    address: str | None
+    phone_number: str | None
+    created_at: datetime
+    updated_at: datetime
 
 
 class PatientScreeningCreate(BaseModel):

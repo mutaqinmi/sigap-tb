@@ -59,13 +59,15 @@ Ambil access token melalui `POST /login`, lalu kirim token tersebut sebagai
 GET /specimens/{specimen_id}/qrcode
 ```
 
-Endpoint ini memerlukan autentikasi dan mengembalikan QR code PNG yang berisi UUID
-spesimen, bukan data pasien.
+Endpoint ini memerlukan autentikasi dan mengembalikan QR code PNG yang berisi kode
+singkat spesimen (`PG-XXXXXX` untuk `pagi` atau `SW-XXXXXX` untuk `sewaktu`),
+bukan data pasien.
 
 Spesimen baru dapat dibuat melalui `POST /api/v1/specimens` dengan `patient_id`,
 `test_method` (`tcm` atau `mikroskopis`), `collected_date` (`YYYY-MM-DD`),
 `collected_time` (`HH:MM:SS`), `storage_method` (`suhu_ruangan` atau
-`refrigerator`), `origin_cluster_id`, `examining_cluster_id`, dan `notes`.
+`refrigerator`), `category` (`pagi` atau `sewaktu`, menentukan prefix QR code),
+`origin_cluster_id`, `examining_cluster_id`, dan `notes`.
 Tanggal dan waktu pengambilan diperlakukan sebagai waktu WIB (UTC+07:00).
 Respons menyertakan UUID spesimen dan isi QR code; ambil data spesimen dengan
 `GET /api/v1/specimens/{specimen_id}` dan PNG QR-nya dengan
