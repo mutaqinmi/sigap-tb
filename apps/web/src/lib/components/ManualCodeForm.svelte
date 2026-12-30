@@ -3,20 +3,40 @@
 	import { slide } from 'svelte/transition';
 	import { superForm, type Infer, type SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { isAxiosError } from 'axios';
 	import { specimenCodeSchema } from '#lib/schemas/specimen.ts';
+	import { checkSpecimen, type SpecimenDetail } from '#lib/queries/checkSpecimen.ts';
 
 	type Props = { data: SuperValidated<Infer<typeof specimenCodeSchema>> };
 
 	let { data }: Props = $props();
+	let result = $state<SpecimenDetail | null>(null);
+	let message = $state<string | null>(null);
 
 	// superForm takes the initial value once and tracks the form itself
 	// svelte-ignore state_referenced_locally
 	const { form, errors, submitting, enhance } = superForm(data, {
-		validators: zod4Client(specimenCodeSchema)
+		SPA: true,
+		validators: zod4Client(specimenCodeSchema),
+		async onUpdate({ form }) {
+			if (!form.valid) return;
+
+			result = null;
+			message = null;
+			try {
+				result = await checkSpecimen(form.data.code);
+			} catch (error) {
+				message = isAxiosError(error)
+					? error.response?.status === 404
+						? 'ID QR spesimen tidak ditemukan di laboratorium ini.'
+						: 'Gagal mengambil data spesimen dari server.'
+					: 'Terjadi kesalahan saat memeriksa spesimen.';
+			}
+		}
 	});
 </script>
 
-<form method="POST" action="?/check" use:enhance class="mt-3">
+<form method="POST" use:enhance class="mt-3">
 	<div
 		class={[
 			'flex items-center rounded-full border-2 p-1 transition-colors',
@@ -53,5 +73,14 @@
 		>
 			{$errors.code[0]}
 		</p>
+	{/if}
+	{#if message}
+		<p role="alert" class="px-3 pt-2 text-sm text-red-700">{message}</p>
+	{/if}
+	{#if result}
+		<div role="status" class="mt-3 rounded-field border border-line p-3 text-sm">
+			<p class="font-semibold">{result.qr_code}</p>
+			<p class="mt-1">Status: {result.status}</p>
+		</div>
 	{/if}
 </form>
