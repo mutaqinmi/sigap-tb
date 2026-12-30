@@ -19,7 +19,7 @@
 		</p>
 	</div>
 	<a
-		href={resolve('/(app)/[section]', { section: 'data-kesehatan' })}
+		href={resolve('/app/pasien/profil/data-kesehatan')}
 		class="absolute bottom-4 left-4 flex items-center gap-2 rounded-full bg-white px-3 py-2 text-[11px] font-semibold text-primary transition active:scale-95"
 	>
 		{page.data.companion ? 'Isi Data Pasien' : 'Isi Data Kesehatan'}

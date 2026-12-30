@@ -8,7 +8,7 @@
 <header class="flex items-center justify-between gap-3">
 	<h1 class="min-w-0 truncate text-xl font-semibold">{title}</h1>
 	<a
-		href={resolve('/(app)/notifikasi')}
+		href={resolve('/app/laboran/notifikasi')}
 		class="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-surface transition active:scale-90"
 	>
 		<Bell size={20} />

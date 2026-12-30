@@ -1,34 +1,87 @@
-import { error, redirect } from '@sveltejs/kit';
-import * as lab from '#lib/server/dummy/labNotifications.ts';
-import * as patient from '#lib/server/dummy/patientNotifications.ts';
+import { error } from '@sveltejs/kit';
 import { getSessionUser } from '#lib/server/dummy/session.ts';
-import * as staff from '#lib/server/dummy/staffNotifications.ts';
-import type { SessionUser } from '#lib/roles.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-// Each role reads its own notifications, the screen is the same
-function storeFor(user: SessionUser | undefined) {
-	if (user?.role === 'pasien') return { user, ...patient };
-	if (user?.role === 'laboran') return { user, ...lab };
-	if (user?.role === 'programer_tb') return { user, ...staff };
-	error(404, 'Halaman tidak ditemukan');
-}
+const DAY = 86_400_000;
+const read = new Set<string>();
+
+//! Hardcoded, should be fetched from the database.
+const items = [
+	{
+		id: 'obat-hari-ini',
+		daysAgo: 0,
+		time: '07:00',
+		kind: 'obat',
+		unread: true,
+		title: 'Waktunya minum obat hari ini'
+	},
+	{
+		id: 'periksa-bulan-2',
+		daysAgo: 0,
+		time: '09:45',
+		kind: 'info',
+		unread: false,
+		title: 'Besok jadwal pemeriksaan bulan ke-2'
+	},
+	{
+		id: 'keluhan',
+		daysAgo: 1,
+		time: '10:20',
+		kind: 'info',
+		unread: false,
+		title: 'Keluhan Anda sudah ditindaklanjuti'
+	},
+	{
+		id: 'ambil-obat',
+		daysAgo: 14,
+		time: '09:45',
+		kind: 'obat',
+		unread: false,
+		title: '3 hari lagi jadwal ambil obat'
+	}
+] as const;
+
+const longDate = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'Asia/Jakarta' });
+const isUnread = (username: string, item: (typeof items)[number]) =>
+	item.unread && !read.has(`${username}:${item.id}`);
+const notificationIds = new Set<string>(items.map((item) => item.id));
 
 export const load: PageServerLoad = async ({ parent }) => {
-	const store = storeFor((await parent()).user);
-	return { groups: store.notificationGroups(store.user.username) };
+	const { user } = await parent();
+	if (user.role !== 'pasien') error(404, 'Halaman tidak ditemukan');
+
+	return {
+		groups: [...new Set(items.map((item) => item.daysAgo))].map((daysAgo) => {
+			const date = longDate.format(Date.now() - daysAgo * DAY);
+			const label = daysAgo === 0 ? 'Hari Ini' : daysAgo === 1 ? 'Kemarin' : date;
+
+			return {
+				label,
+				items: items
+					.filter((item) => item.daysAgo === daysAgo)
+					.map((item) => ({
+						id: item.id,
+						title: item.title,
+						time: item.time,
+						kind: item.kind,
+						date: daysAgo > 1 ? date : `${daysAgo === 0 ? 'Hari ini' : 'Kemarin'}, ${date}`,
+						unread: isUnread(user.username, item)
+					}))
+			};
+		})
+	};
 };
 
 export const actions: Actions = {
 	read: async ({ cookies, request }) => {
-		const store = storeFor(getSessionUser(cookies));
+		const user = getSessionUser(cookies);
+		if (user?.role !== 'pasien') error(404, 'Halaman tidak ditemukan');
 
 		const id = (await request.formData()).get('id');
-		if (typeof id !== 'string') return;
+		if (typeof id !== 'string' || !notificationIds.has(id)) {
+			error(400, 'Notifikasi tidak valid.');
+		}
 
-		store.markRead(store.user.username, id);
-		// A laboran notification also opens the list it talks about
-		const href = store.user.role === 'laboran' ? lab.notificationHref(id) : undefined;
-		if (href) redirect(303, href);
+		read.add(`${user.username}:${id}`);
 	}
 };

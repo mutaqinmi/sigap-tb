@@ -31,14 +31,17 @@
 	function changed(next: string) {
 		const query = next === 'pasien' ? '' : `?tab=${next}`;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the path comes from resolve()
-		void goto(`${resolve('/(app)/kelola-akses')}${query}`, { replace: true, reset: false });
+		void goto(`${resolve('/app/programer/kelola-akses')}${query}`, {
+			replace: true,
+			reset: false
+		});
 	}
 </script>
 
 <svelte:head><title>Kelola Akun Akses · Sigap-TB</title></svelte:head>
 
 <div class="mx-auto max-w-md md:max-w-2xl">
-	<PageHeader title="Kelola Akun Akses" back={resolve('/(app)/[section]', { section: 'profil' })} />
+	<PageHeader title="Kelola Akun Akses" back={resolve('/app/programer/profil')} />
 
 	<div class="mt-4">
 		<Tabs label="Jenis akun" tabs={TABS} bind:value={tab} onchange={changed} />
@@ -58,7 +61,9 @@
 	<div class="mt-5 flex min-h-11 items-center justify-between gap-3">
 		<h2 class="font-semibold">Akun {label}</h2>
 		<a
-			href={tab === 'pasien' ? resolve('/(app)/pasien/baru') : resolve('/(app)/kelola-akses/baru')}
+			href={tab === 'pasien'
+				? resolve('/app/programer/pasien/baru')
+				: resolve('/app/programer/kelola-akses/baru')}
 			class="flex h-11 shrink-0 items-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-white transition active:scale-95"
 		>
 			<Plus size={16} />
@@ -70,7 +75,7 @@
 		{#each found as item, index (item.id)}
 			<li class="rise" style:animation-delay="{Math.min(index, 6) * 0.05}s">
 				<a
-					href={resolve('/(app)/kelola-akses/[id]', { id: item.id })}
+					href={resolve('/app/programer/kelola-akses/[id]', { id: item.id })}
 					class="flex min-h-18 items-center gap-3 rounded-lg border border-line bg-white px-4 py-3 transition active:scale-[0.98] active:bg-primary-soft"
 				>
 					<span class="min-w-0 flex-1">

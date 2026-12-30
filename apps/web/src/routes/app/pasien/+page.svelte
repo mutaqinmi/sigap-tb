@@ -30,12 +30,11 @@
 					</span>
 				{/if}
 			</div>
-			<!-- <p class="text-xs font-medium text-muted">{data.diagnosis}</p> -->
-			<p class="text-xs font-medium text-muted">data.diagnosis</p>
+			<p class="text-xs font-medium text-muted">{data.diagnosis}</p>
 		</div>
 		<a
-			href={resolve('/app/notifikasi')}
-			// aria-label={data.hasUnread ? 'Notifikasi, ada yang baru' : 'Notifikasi'}
+			href={resolve('/app/pasien/notifikasi')}
+			aria-label={data.hasUnread ? 'Notifikasi, ada yang baru' : 'Notifikasi'}
 			class="relative flex size-10 shrink-0 items-center justify-center rounded-full bg-[#f3f5f4] transition active:scale-90"
 		>
 			<Bell size={20} />

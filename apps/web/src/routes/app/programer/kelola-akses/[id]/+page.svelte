@@ -16,7 +16,7 @@
 
 	const account = $derived(data.account);
 	const list = $derived(
-		`${resolve('/(app)/kelola-akses')}${account.kind === 'laboran' ? '?tab=laboran' : ''}`
+		`${resolve('/app/programer/kelola-akses')}${account.kind === 'laboran' ? '?tab=laboran' : ''}`
 	);
 </script>
 

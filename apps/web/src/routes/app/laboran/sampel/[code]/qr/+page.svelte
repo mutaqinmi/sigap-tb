@@ -33,7 +33,7 @@
 					<Printer size={18} /> Cetak
 				</Button>
 				<a
-					href={resolve('/(app)/sampel/[code]/status', { code: page.params.code! })}
+					href={resolve('/app/laboran/sampel/[code]/status', { code: page.params.code! })}
 					class="mt-2 flex h-11 items-center justify-center text-sm font-semibold text-primary"
 				>
 					Lihat Linimasa Status
@@ -46,7 +46,7 @@
 		<Button
 			variant="outline"
 			class="border-2 border-[#e8e8e8]! text-ink!"
-			onclick={() => goto(resolve('/(app)/[section]', { section: 'beranda' }))}
+			onclick={() => goto(resolve('/app/laboran'))}
 		>
 			Kembali ke Beranda
 		</Button>

@@ -62,7 +62,7 @@
 <div class="mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col md:max-w-xl">
 	<PageHeader
 		title="Tambah Obat"
-		back={`${resolve('/(app)/pasien/[code]', { code: data.patient.code })}?tab=obat`}
+		back={`${resolve('/app/programer/pasien/[code]', { code: data.patient.code })}?tab=obat`}
 	/>
 
 	{#if restored}

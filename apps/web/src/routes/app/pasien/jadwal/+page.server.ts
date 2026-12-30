@@ -1,12 +1,15 @@
-import { error } from '@sveltejs/kit';
-import { patientHome } from '#lib/server/dummy/patientHome.ts';
-import { staffSchedule } from '#lib/server/staffSchedule.ts';
+import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ parent, url }) => {
-	const { user } = await parent();
-	if (user.role === 'pasien') return { visits: patientHome(user.username).visits, staff: null };
-	if (user.role !== 'programer_tb') error(404, 'Halaman tidak ditemukan');
+export const load: PageServerLoad = ({ locals }) => {
+	if (!locals.user) redirect(303, '/auth/login');
+	if (locals.user.role !== 'pasien') error(404, 'Halaman tidak ditemukan');
 
-	return { visits: null, staff: staffSchedule(user.username, url.searchParams.get('tanggal')) };
+	return {
+		//! Hardcoded, should be fetched from the database.
+		visits: [
+			{ title: 'Ambil obat TBC', date: '5 Desember 2026', done: true },
+			{ title: 'Evaluasi Pengobatan TB', date: '5 Januari 2027', done: false }
+		]
+	};
 };

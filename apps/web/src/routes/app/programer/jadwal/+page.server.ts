@@ -1,12 +1,19 @@
-import { error } from '@sveltejs/kit';
-import { patientHome } from '#lib/server/dummy/patientHome.ts';
 import { staffSchedule } from '#lib/server/staffSchedule.ts';
+import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ parent, url }) => {
-	const { user } = await parent();
-	if (user.role === 'pasien') return { visits: patientHome(user.username).visits, staff: null };
-	if (user.role !== 'programer_tb') error(404, 'Halaman tidak ditemukan');
+export const load: PageServerLoad = ({ locals, url }) => {
+	if (!locals.user) redirect(303, '/auth/login');
 
-	return { visits: null, staff: staffSchedule(user.username, url.searchParams.get('tanggal')) };
+	return {
+		staff: {
+			//! Hardcoded, should be fetched from the database.
+			header: {
+				name: locals.user.full_name,
+				facility: 'Puskesmas Kecamatan',
+				hasUnread: true
+			},
+			...staffSchedule(url.searchParams.get('tanggal'))
+		}
+	};
 };

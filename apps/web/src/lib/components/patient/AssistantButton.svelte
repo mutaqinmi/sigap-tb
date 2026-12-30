@@ -17,7 +17,7 @@
 </script>
 
 <a
-	href={resolve('/(app)/[section]', { section: 'asisten' })}
+	href={resolve('/app/pasien/asisten')}
 	aria-label="Tanya Assistant"
 	class={[
 		'fixed right-5 bottom-[calc(6rem+env(safe-area-inset-bottom))] z-10 flex h-15 items-center overflow-hidden rounded-full bg-primary pl-4 text-white lg:right-8 lg:bottom-8',

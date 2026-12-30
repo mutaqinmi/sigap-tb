@@ -9,8 +9,8 @@
 
 	const back = $derived(
 		page.url.searchParams.get('from') === 'profil'
-			? resolve('/(app)/profil')
-			: resolve('/(app)/beranda')
+			? resolve('/app/pasien/profil')
+			: resolve('/app/pasien')
 	);
 </script>
 

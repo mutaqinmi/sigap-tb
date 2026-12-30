@@ -97,7 +97,7 @@
 <div class="-mx-5 -my-6 flex h-dvh flex-col md:mx-auto md:max-w-2xl lg:my-0 lg:h-[80dvh]">
 	<header class="relative flex h-18 shrink-0 items-center justify-center">
 		<a
-			href={resolve('/(app)/[section]', { section: 'beranda' })}
+			href={resolve('/app/laboran')}
 			aria-label="Kembali"
 			class="absolute left-5 flex size-11 items-center justify-center text-primary"
 		>

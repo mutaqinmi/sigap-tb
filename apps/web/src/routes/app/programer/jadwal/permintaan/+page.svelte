@@ -30,7 +30,7 @@
 <svelte:head><title>Permintaan Jadwal · Sigap-TB</title></svelte:head>
 
 <div class="mx-auto max-w-md md:max-w-xl">
-	<PageHeader title="Permintaan Jadwal" back={resolve('/(app)/jadwal')} />
+	<PageHeader title="Permintaan Jadwal" back={resolve('/app/programer/jadwal')} />
 
 	<ul class="mt-5 grid gap-3">
 		{#each data.requests as item (item.id)}

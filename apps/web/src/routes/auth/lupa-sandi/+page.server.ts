@@ -20,7 +20,7 @@ export const actions: Actions = {
 		const account = findAccount(form.data.username);
 
 		if (form.data.method === 'programer') {
-			if (account?.role === 'programer_tb') {
+			if (account?.role === 'programer') {
 				return setError(form, 'username', 'Akun Programer TB direset lewat email.');
 			}
 			if (account) RESET_REQUESTS.add(account.username);

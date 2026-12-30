@@ -45,13 +45,20 @@
 		CATEGORIES.find((option) => option.value === item.category)?.label;
 
 	const hrefOf = (item: SpecimenDetail) =>
-		resolve(needsCheck(item.status) ? '/(app)/sampel/[code]/kelayakan' : '/(app)/sampel/[code]', {
-			code: item.code
-		});
+		resolve(
+			needsCheck(item.status)
+				? '/app/laboran/sampel/[code]/kelayakan'
+				: '/app/laboran/sampel/[code]',
+			{ code: item.code }
+		);
 
 	const tabs = $derived([
-		{ label: 'Daftar Sampel', href: resolve('/(app)/riwayat'), current: !report },
-		{ label: 'Laporan Hasil', href: `${resolve('/(app)/riwayat')}?tab=laporan`, current: report }
+		{ label: 'Daftar Sampel', href: resolve('/app/laboran/riwayat'), current: !report },
+		{
+			label: 'Laporan Hasil',
+			href: `${resolve('/app/laboran/riwayat')}?tab=laporan`,
+			current: report
+		}
 	]);
 </script>
 

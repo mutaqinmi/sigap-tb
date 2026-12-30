@@ -4,8 +4,10 @@
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
-	
-	const assistant_available = $derived(['/app/pasien', '/app/jadwal', '/app/obat'].includes(page.url.pathname));
+
+	const assistant_available = $derived(
+		['/app/pasien', '/app/pasien/jadwal', '/app/pasien/obat'].includes(page.url.pathname)
+	);
 </script>
 
 {@render children()}

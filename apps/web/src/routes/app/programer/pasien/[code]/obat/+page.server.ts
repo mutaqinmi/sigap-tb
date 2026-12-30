@@ -33,6 +33,6 @@ export const actions: Actions = {
 			return setError(form, 'name', 'Obat ini sudah ada di daftar.', { status: 409 });
 		}
 
-		redirect(303, `${resolve('/(app)/pasien/[code]', { code })}?tab=obat`);
+		redirect(303, `${resolve('/app/programer/pasien/[code]', { code })}?tab=obat`);
 	}
 };

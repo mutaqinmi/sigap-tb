@@ -32,6 +32,6 @@ export const actions: Actions = {
 		const patient = registerPatient(form.data);
 		if (!patient) return setError(form, 'nik', 'NIK sudah terdaftar.', { status: 409 });
 
-		redirect(303, `${resolve('/(app)/pasien/[code]', { code: patient.code })}?baru=1`);
+		redirect(303, `${resolve('/app/programer/pasien/[code]', { code: patient.code })}?baru=1`);
 	}
 };
