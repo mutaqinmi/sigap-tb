@@ -8,9 +8,7 @@ import { getSessionUser } from '#lib/server/dummy/session.ts';
 import { requireStaff } from '#lib/server/staff.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ parent, url }) => {
-	requireStaff((await parent()).user);
-
+export const load: PageServerLoad = ({ url }) => {
 	const today = todayJakarta();
 	const requested = url.searchParams.get('tanggal') ?? '';
 	const date = /^\d{4}-\d{2}-\d{2}$/.test(requested) && requested >= today ? requested : '';

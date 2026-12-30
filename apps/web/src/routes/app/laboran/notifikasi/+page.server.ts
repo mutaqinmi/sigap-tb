@@ -5,10 +5,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 const sampleNotificationIds = new Set(['menunggu', 'kiriman', 'kiriman-kemarin', 'menunggu-lama']);
 
-export const load: PageServerLoad = ({ locals }) => {
-	if (!locals.user) redirect(302, '/auth/login');
-	if (locals.user.role !== 'laboran') error(404, 'Halaman tidak ditemukan');
-
+export const load: PageServerLoad = () => {
 	//! Hardcoded, should be fetched from the database.
 	return {
 		groups: [

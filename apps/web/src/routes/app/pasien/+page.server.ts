@@ -1,12 +1,10 @@
-import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals }) => {
-	if (!locals.user) redirect(302, '/auth/login');
-	if (locals.user.role !== 'pasien') error(404, 'Halaman tidak ditemukan');
+export const load: PageServerLoad = async ({ parent }) => {
+	const { user } = await parent();
 
 	return {
-		user: locals.user,
+		user: user,
 		//! Hardcoded, should be fetched from the database.
 		diagnosis: 'TB Paru',
 		hasUnread: true,

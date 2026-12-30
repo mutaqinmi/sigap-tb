@@ -1,6 +1,29 @@
 import type { Cookies } from '@sveltejs/kit';
-import { DEMO_ACCOUNTS } from './accounts.ts';
-import type { SessionUser } from '#lib/roles.ts';
+import type { Role, SessionUser } from '#lib/roles.ts';
+
+type DemoAccount = {
+	readonly username: string
+	readonly password: string
+	readonly role: Role
+};
+
+const DEMO_ACCOUNTS: DemoAccount[] = [
+	{
+		username: 'programer',
+		password: 'programer#123',
+		role: 'programer'
+	},
+	{
+		username: 'laboran',
+		password: 'laboran#123',
+		role: 'laboran'
+	},
+	{
+		username: 'pasien',
+		password: 'pasien#123',
+		role: 'pasien'
+	}
+];
 
 // DUMMY SESSION, NOT SECURE: the cookie only stores a demo username.
 // Replace this module once the backend can log in and return the user's role.
@@ -12,10 +35,10 @@ export function findAccount(username: string) {
 	return DEMO_ACCOUNTS.find((account) => account.username === username.trim().toLowerCase());
 }
 
-export function getSessionUser(cookies: Cookies): SessionUser | undefined {
+export function getSessionUser(cookies: Cookies): DemoAccount | undefined {
 	const account = findAccount(cookies.get(COOKIE) ?? '');
 	// The user object reaches the browser, so the password must stay out of it
-	return account && { username: account.username, name: account.name, role: account.role };
+	return account && { username: account.username, role: account.role, password: account.password };
 }
 
 // undefined until the choice screen is answered

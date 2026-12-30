@@ -29,7 +29,7 @@
 		</div>
 
 		<div class="grid gap-4">
-			<section class="{box} p-[3px]">
+			<section class="{box} p-0.75">
 				<h2 class="px-2.5 py-1.5 text-sm leading-6 font-semibold">Data Akun</h2>
 				<dl class="divide-y divide-[#eeeeee] rounded-[5px] border border-[#eaeaea] bg-white">
 					{#each profile.rows as item (item.label)}
@@ -45,7 +45,7 @@
 				<a href={resolve('/auth/lupa-sandi')} class={row}>
 					<Lock size={20} />
 					<span class="flex-1">Ubah Kata Sandi</span>
-					<span class="flex size-[26px] items-center justify-center rounded-full bg-white">
+					<span class="flex size-6.5 items-center justify-center rounded-full bg-white">
 						<ArrowRight size={14} />
 					</span>
 				</a>

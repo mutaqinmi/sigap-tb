@@ -11,10 +11,7 @@ import { addSpecimen } from '#lib/server/dummy/specimens.ts';
 import type { SpecimenCategory, SpecimenPeriod } from '#lib/specimens.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ parent }) => {
-	const { user } = await parent();
-	if (user.role !== 'laboran') error(404, 'Halaman tidak ditemukan');
-	// Date and time in the facility's local time, as the form inputs expect them
+export const load: PageServerLoad = async () => {	
 	const [today, now] = new Intl.DateTimeFormat('sv-SE', {
 		dateStyle: 'short',
 		timeStyle: 'short',

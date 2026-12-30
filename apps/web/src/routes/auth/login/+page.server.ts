@@ -1,42 +1,41 @@
-import { redirect } from '@sveltejs/kit';
-import { message, superValidate } from 'sveltekit-superforms';
+import { superValidate } from 'sveltekit-superforms';
 import { zod4 } from 'sveltekit-superforms/adapters';
 import { loginSchema } from '#lib/schemas/auth.ts';
-import { findAccount, getSessionUser, startSession } from '#lib/server/dummy/session.ts';
-import { ROLE_LABELS } from '#lib/roles.ts';
-import type { Actions, PageServerLoad } from './$types';
-import { DEMO_ACCOUNTS } from '#lib/server/dummy/accounts.ts';
+import { ROLE_LABELS, type Role } from '#lib/roles.ts';
+import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ cookies, url }) => {
-	if (getSessionUser(cookies)) redirect(303, '/beranda');
+type DemoAccount = {
+	readonly username: string
+	readonly password: string
+	readonly role: Role
+};
 
+const DEMO_ACCOUNTS: DemoAccount[] = [
+	{
+		username: 'programer',
+		password: 'programer#123',
+		role: 'programer'
+	},
+	{
+		username: 'laboran',
+		password: 'laboran#123',
+		role: 'laboran'
+	},
+	{
+		username: 'pasien',
+		password: 'pasien#123',
+		role: 'pasien'
+	}
+];
+
+export const load: PageServerLoad = async ({ url }) => {
 	return {
 		form: await superValidate(zod4(loginSchema)),
 		passwordChanged: url.searchParams.has('reset'),
-		demos: DEMO_ACCOUNTS.map((account) => ({
+		demos: DEMO_ACCOUNTS.map((account: DemoAccount) => ({
 			label: ROLE_LABELS[account.role],
 			username: account.username,
 			password: account.password
 		}))
 	};
-};
-
-// Demo session only, the login API is not used yet
-export const actions: Actions = {
-	default: async ({ request, cookies }) => {
-		const form = await superValidate(request, zod4(loginSchema));
-		const { username, password } = form.data;
-		// Never send the password back to the browser
-		form.data.password = '';
-
-		if (!form.valid) return message(form, '', { status: 400 });
-
-		const account = findAccount(username);
-		if (!account || account.password !== password) {
-			return message(form, 'Username atau kata sandi salah.', { status: 401 });
-		}
-
-		startSession(cookies, account);
-		redirect(303, '/beranda');
-	}
 };

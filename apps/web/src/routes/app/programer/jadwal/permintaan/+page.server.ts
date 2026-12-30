@@ -4,8 +4,7 @@ import { getSessionUser } from '#lib/server/dummy/session.ts';
 import { requireStaff } from '#lib/server/staff.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ parent }) => {
-	requireStaff((await parent()).user);
+export const load: PageServerLoad = () => {
 	return { requests: listRequests() };
 };
 

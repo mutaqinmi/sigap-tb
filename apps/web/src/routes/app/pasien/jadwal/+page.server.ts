@@ -1,10 +1,6 @@
-import { error, redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = ({ locals }) => {
-	if (!locals.user) redirect(303, '/auth/login');
-	if (locals.user.role !== 'pasien') error(404, 'Halaman tidak ditemukan');
-
+export const load: PageServerLoad = () => {
 	return {
 		//! Hardcoded, should be fetched from the database.
 		visits: [

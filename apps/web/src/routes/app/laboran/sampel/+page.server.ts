@@ -1,4 +1,3 @@
-import { error, redirect } from '@sveltejs/kit';
 import { groupByPatient, type Specimen } from '#lib/specimens.ts';
 import type { PageServerLoad } from './$types';
 
@@ -76,10 +75,7 @@ const patientNames: Record<string, string> = {
 	'P-0710B': 'Siti Contoh'
 };
 
-export const load: PageServerLoad = ({ locals }) => {
-	if (!locals.user) redirect(302, '/auth/login');
-	if (locals.user.role !== 'laboran') error(404, 'Halaman tidak ditemukan');
-
+export const load: PageServerLoad = () => {
 	const groups = groupByPatient(specimens);
 
 	return {

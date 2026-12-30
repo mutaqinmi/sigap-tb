@@ -42,7 +42,7 @@ function isUnread(username: string, item: (typeof items)[number]) {
 }
 
 export const load: PageServerLoad = async ({ parent }) => {
-	const user = requireStaff((await parent()).user);
+	const { user } = await parent();
 
 	return {
 		groups: [...new Set(items.map((item) => item.daysAgo))].map((daysAgo) => {

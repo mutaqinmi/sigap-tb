@@ -48,7 +48,6 @@ const notificationIds = new Set<string>(items.map((item) => item.id));
 
 export const load: PageServerLoad = async ({ parent }) => {
 	const { user } = await parent();
-	if (user.role !== 'pasien') error(404, 'Halaman tidak ditemukan');
 
 	return {
 		groups: [...new Set(items.map((item) => item.daysAgo))].map((daysAgo) => {
