@@ -15,7 +15,6 @@ from routes.complaints import router as complaints_router
 from routes.case_summaries import router as case_summaries_router
 from routes.guidelines import router as guidelines_router
 from routes.reminders import router as reminders_router
-from routes.patient_caregivers import router as patient_caregivers_router
 from routes.patients import router as patients_router
 
 app = FastAPI()
@@ -43,7 +42,6 @@ api_v1.include_router(complaints_router)
 api_v1.include_router(case_summaries_router)
 api_v1.include_router(guidelines_router)
 api_v1.include_router(reminders_router)
-api_v1.include_router(patient_caregivers_router)
 api_v1.include_router(patients_router)
 
 app.include_router(api_v1)
