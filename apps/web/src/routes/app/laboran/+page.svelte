@@ -20,7 +20,12 @@
 
 <div class="mx-auto max-w-md md:max-w-2xl lg:max-w-4xl">
 	{#if data.lab}
-		<StaffHeader name={data.lab.name} facility={data.lab.facility} hasUnread={false} />
+		<StaffHeader
+			name={data.lab.name}
+			facility={data.lab.facility}
+			hasUnread={data.labUnread}
+			notificationHref={resolve('/app/laboran/notifikasi')}
+		/>
 	{/if}
 	<h1 class="mt-6 text-base font-semibold">Pindai QR Spesimen</h1>
 

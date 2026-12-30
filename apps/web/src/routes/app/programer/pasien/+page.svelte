@@ -61,7 +61,7 @@
 		all = false;
 		const query = next === 'terduga' ? '' : `?tab=${next}`;
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the path comes from resolve()
-		void goto(`${resolve('/(app)/pasien')}${query}`, { replace: true, reset: false });
+		void goto(`${resolve('/app/programer/pasien')}${query}`, { replace: true, reset: false });
 	}
 </script>
 
@@ -110,7 +110,7 @@
 		{#if tab === 'terduga'}
 			<button
 				type="button"
-				onclick={() => goto(resolve('/(app)/pasien/baru'))}
+				onclick={() => goto(resolve('/app/programer/pasien/baru'))}
 				class="flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-white hover:bg-primary-hover"
 			>
 				<Plus size={18} /> Pasien
@@ -123,7 +123,7 @@
 			{#each visible as patient, index (patient.code)}
 				<li class="item" style:animation-delay="{Math.min(index, 8) * 40}ms">
 					<a
-						href={resolve('/(app)/pasien/[code]', { code: patient.code })}
+						href={resolve('/app/programer/pasien/[code]', { code: patient.code })}
 						class="flex min-h-18 items-center gap-3 rounded-field border border-line px-4 py-3 transition hover:border-primary active:scale-[0.99]"
 					>
 						<span class="min-w-0 flex-1">

@@ -29,11 +29,11 @@
 	const visible = $derived(all ? data.appointments : data.appointments.slice(0, FIRST));
 	const duration = $derived(prefersReducedMotion.current ? 0 : 220);
 	const summaries = $derived([
-		{ title: 'Pasien', count: data.patientCount, href: resolve('/(app)/pasien') },
+		{ title: 'Pasien', count: data.patientCount, href: resolve('/app/programer/pasien') },
 		{
 			title: 'Keluhan Baru',
 			count: data.complaintCount,
-			href: resolve('/(app)/keluhan')
+			href: resolve('/app/programer/keluhan')
 		}
 	]);
 </script>
@@ -85,7 +85,7 @@
 			{#each visible as item (item.patientCode + item.time)}
 				<li transition:slide={{ duration }}>
 					<a
-						href={resolve('/(app)/pasien/[code]', { code: item.patientCode })}
+						href={resolve('/app/programer/pasien/[code]', { code: item.patientCode })}
 						class={[
 							'block px-2.5 py-2.5 transition-colors active:bg-primary-soft',
 							item.done && 'bg-[#f6f6f6]'

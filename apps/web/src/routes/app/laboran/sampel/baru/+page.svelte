@@ -165,7 +165,7 @@
 			return;
 		}
 		try {
-			const response = await fetch(resolve('/(app)/sampel/baru/pasien'), {
+			const response = await fetch(resolve('/app/laboran/sampel/baru/pasien'), {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ nik }),
@@ -248,7 +248,7 @@
 <div class="mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col md:max-w-xl lg:max-w-2xl">
 	<header class="relative flex h-11 items-center justify-center">
 		<a
-			href={resolve('/(app)/sampel')}
+			href={resolve('/app/laboran/sampel')}
 			aria-label="Kembali"
 			class="absolute left-0 flex size-11 items-center justify-center text-primary"
 		>
@@ -499,7 +499,7 @@
 				type="button"
 				variant="outline"
 				class="w-20! shrink-0 border-2"
-				onclick={() => (step ? show(step - 1) : goto(resolve('/(app)/sampel')))}
+				onclick={() => (step ? show(step - 1) : goto(resolve('/app/laboran/sampel')))}
 			>
 				<ArrowLeft size={18} /><span class="sr-only">Sebelumnya</span>
 			</Button>

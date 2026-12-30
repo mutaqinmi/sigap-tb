@@ -19,7 +19,7 @@
 	const sent = $derived(Boolean(data.result.approvedAt));
 
 	function edit() {
-		const detail = resolve('/(app)/sampel/[code]', { code: data.specimen.code });
+		const detail = resolve('/app/laboran/sampel/[code]', { code: data.specimen.code });
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- resolved above
 		void goto(`${detail}?sunting`);
 	}
@@ -64,7 +64,7 @@
 >
 	<header class="relative flex h-11 items-center justify-center">
 		<a
-			href={resolve('/(app)/sampel')}
+			href={resolve('/app/laboran/sampel')}
 			aria-label="Kembali"
 			class="absolute left-0 flex size-11 items-center justify-center text-primary"
 		>
@@ -114,9 +114,7 @@
 
 	<BottomBar>
 		{#if sent}
-			<Button onclick={() => goto(resolve('/(app)/[section]', { section: 'beranda' }))}>
-				Kembali ke Beranda
-			</Button>
+			<Button onclick={() => goto(resolve('/app/laboran'))}>Kembali ke Beranda</Button>
 		{:else}
 			<Button
 				type="button"
@@ -162,9 +160,7 @@
 	<CircleCheck size={52} class="mx-auto text-emerald-600" />
 	<h2 class="mt-3 text-lg font-bold">Laporan terkirim</h2>
 	<p class="mt-1 text-sm text-muted">Draf laporan berhasil dikirim untuk ditinjau.</p>
-	<Button class="mt-5" onclick={() => goto(resolve('/(app)/[section]', { section: 'beranda' }))}>
-		Kembali ke Beranda
-	</Button>
+	<Button class="mt-5" onclick={() => goto(resolve('/app/laboran'))}>Kembali ke Beranda</Button>
 	<Button variant="outline" class="mt-3 border-2" onclick={() => (success = false)}>
 		Lihat Laporan
 	</Button>

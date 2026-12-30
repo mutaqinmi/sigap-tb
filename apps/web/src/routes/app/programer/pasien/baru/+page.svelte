@@ -86,7 +86,7 @@
 {/snippet}
 
 <div class="mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col md:max-w-xl lg:max-w-2xl">
-	<PageHeader title="Pasien Baru" back={resolve('/(app)/pasien')} />
+	<PageHeader title="Pasien Baru" back={resolve('/app/programer/pasien')} />
 
 	{#if restored}
 		<DraftNotice onremove={clear} />

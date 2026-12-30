@@ -7,7 +7,7 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = ({ cookies, params }) => {
 	const specimen = requireSpecimen(cookies, params.code);
 	if (!needsCheck(specimen.status)) {
-		redirect(303, resolve('/(app)/sampel/[code]', params));
+		redirect(303, resolve('/app/laboran/sampel/[code]', params));
 	}
 	return { specimen: { ...specimen } };
 };
@@ -29,7 +29,7 @@ export const actions: Actions = {
 
 		specimen.status = 'layak';
 		specimen.receivedAt ??= Date.now();
-		redirect(303, resolve('/(app)/sampel/[code]', params));
+		redirect(303, resolve('/app/laboran/sampel/[code]', params));
 	},
 
 	reject: async ({ cookies, params, request }) => {
@@ -43,6 +43,6 @@ export const actions: Actions = {
 		specimen.status = 'tidak_layak';
 		specimen.receivedAt ??= Date.now();
 		specimen.rejectionReason = reason;
-		redirect(303, resolve('/(app)/sampel'));
+		redirect(303, resolve('/app/laboran/sampel'));
 	}
 };

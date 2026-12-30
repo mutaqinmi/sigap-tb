@@ -30,11 +30,11 @@
 	const long = (date: string) =>
 		format(date, { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' });
 
-	const link = (date: string) => `${resolve('/(app)/jadwal')}?tanggal=${date}`;
+	const link = (date: string) => `${resolve('/app/programer/jadwal')}?tanggal=${date}`;
 	const add = $derived(
 		data.date < data.today
-			? resolve('/(app)/jadwal/baru')
-			: `${resolve('/(app)/jadwal/baru')}?tanggal=${data.date}`
+			? resolve('/app/programer/jadwal/baru')
+			: `${resolve('/app/programer/jadwal/baru')}?tanggal=${data.date}`
 	);
 </script>
 
@@ -98,7 +98,7 @@
 	{/if}
 
 	<a
-		href={resolve('/(app)/jadwal/permintaan')}
+		href={resolve('/app/programer/jadwal/permintaan')}
 		class="mt-4 flex min-h-14 items-center gap-3 rounded-lg border border-[#eaeaea] bg-[#f6f6f6] px-3.5 py-2 transition active:scale-[0.99]"
 	>
 		<span class="min-w-0 flex-1 text-sm font-semibold">Permintaan Perubahan Jadwal</span>

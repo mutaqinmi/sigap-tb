@@ -54,7 +54,7 @@
 <div class="mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col md:max-w-xl lg:max-w-2xl">
 	<PageHeader
 		title="Hasil Pemeriksaan"
-		back={resolve('/(app)/pasien/[code]', { code: data.code })}
+		back={resolve('/app/programer/pasien/[code]', { code: data.code })}
 	/>
 
 	<div class="cards mt-4 grid gap-4 pb-6">
@@ -157,7 +157,7 @@
 	</div>
 
 	<BottomBar>
-		<Button onclick={() => goto(resolve('/(app)/jadwal'))}>Jadwalkan Pemeriksaan</Button>
+		<Button onclick={() => goto(resolve('/app/programer/jadwal'))}>Jadwalkan Pemeriksaan</Button>
 	</BottomBar>
 </div>
 

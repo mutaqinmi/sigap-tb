@@ -11,10 +11,10 @@
 
 	// Go back to the screen the bell was tapped on
 	const origins: Record<string, string> = {
-		'/sampel': resolve('/(app)/sampel'),
-		'/riwayat': resolve('/(app)/riwayat')
+		'/app/laboran/sampel': resolve('/app/laboran/sampel'),
+		'/app/laboran/riwayat': resolve('/app/laboran/riwayat')
 	};
-	let back = $state(resolve('/(app)/beranda') as string);
+	let back = $state(resolve('/app/laboran') as string);
 	afterNavigate(({ from }) => {
 		const origin = origins[from?.url.pathname ?? ''];
 		if (origin) back = origin;

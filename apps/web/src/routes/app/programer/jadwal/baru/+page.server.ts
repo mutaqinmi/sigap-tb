@@ -33,6 +33,6 @@ export const actions: Actions = {
 			return setError(form, 'start', 'Bentrok dengan sesi lain di tanggal ini.', { status: 409 });
 		}
 
-		redirect(303, `${resolve('/(app)/jadwal')}?tanggal=${date}&baru=1`);
+		redirect(303, `${resolve('/app/programer/jadwal')}?tanggal=${date}&baru=1`);
 	}
 };

@@ -55,7 +55,7 @@
 <div class="mx-auto max-w-md pb-28">
 	<header class="grid grid-cols-[44px_1fr_44px] items-center pb-6">
 		<a
-			href={resolve('/(app)/beranda')}
+			href={resolve('/app/pasien')}
 			aria-label="Kembali"
 			class="flex size-11 items-center justify-center rounded-full text-primary transition active:scale-90"
 		>
@@ -93,7 +93,7 @@
 							<div class="rounded-2xl border border-primary p-3">
 								<VisitCard {...data.nextVisit} />
 								<a
-									href={resolve('/(app)/jadwal')}
+									href={resolve('/app/pasien/jadwal')}
 									class="mt-3 flex h-11 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white transition active:scale-95"
 								>
 									Lihat di Halaman Jadwal

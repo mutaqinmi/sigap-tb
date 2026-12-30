@@ -3,22 +3,12 @@
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { scale } from 'svelte/transition';
 	import { enhance } from '$app/forms';
-	import { afterNavigate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	// Go back to the screen the bell was tapped on
-	const origins: Record<string, string> = {
-		'/sampel': resolve('/(app)/sampel'),
-		'/riwayat': resolve('/(app)/riwayat')
-	};
-	let back = $state(resolve('/(app)/beranda') as string);
-	afterNavigate(({ from }) => {
-		const origin = origins[from?.url.pathname ?? ''];
-		if (origin) back = origin;
-	});
+	const back = resolve('/app/pasien');
 
 	const duration = $derived(prefersReducedMotion.current ? 0 : 200);
 </script>
@@ -50,13 +40,13 @@
 							<!-- Only an unread item has something to do when tapped -->
 							<button
 								type="submit"
-								disabled={!item.unread && !('href' in item)}
+								disabled={!item.unread}
 								class="flex w-full items-start gap-4 py-4 text-left transition-colors enabled:cursor-pointer enabled:active:bg-[#f6f6f6]"
 							>
 								<span
 									class={[
 										'flex size-[42px] shrink-0 items-center justify-center rounded-full',
-										item.kind === 'obat' || item.kind === 'keluhan'
+										item.kind === 'obat'
 											? 'bg-[#fff3e3] text-[#f0b04a]'
 											: 'bg-[#e6f4f7] text-primary'
 									]}

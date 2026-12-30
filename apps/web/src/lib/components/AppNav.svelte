@@ -5,8 +5,7 @@
 
 	let { items }: { items: NavItem[] } = $props();
 
-	const isActive = (slug: string) =>
-		page.url.pathname === `/app/${slug}`;
+	const isActive = (slug: string) => page.url.pathname === `/app/${slug}`;
 </script>
 
 <!-- One nav element: bottom bar below the lg breakpoint, sidebar from lg up -->
@@ -20,8 +19,9 @@
 		{#each items as item (item.slug)}
 			{@const active = isActive(item.slug)}
 			<li class="flex-1 lg:flex-none">
+				<!-- eslint-disable svelte/no-navigation-without-resolve -- the role-prefixed slug extends the resolved app base -->
 				<a
-					href={resolve('/app/[section]', { section: item.slug })}
+					href={`${resolve('/app')}/${item.slug}`}
 					aria-current={active ? 'page' : undefined}
 					class={[
 						'group flex h-18 flex-col items-center justify-center gap-1 text-[11px]',
@@ -42,6 +42,7 @@
 					</span>
 					{item.label}
 				</a>
+				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 			</li>
 		{/each}
 	</ul>

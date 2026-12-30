@@ -58,7 +58,7 @@
 <svelte:head><title>Akun Laboran Baru · Sigap-TB</title></svelte:head>
 
 <div class="mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col md:max-w-xl">
-	<PageHeader title="Laboran Baru" back={`${resolve('/(app)/kelola-akses')}?tab=laboran`} />
+	<PageHeader title="Laboran Baru" back={`${resolve('/app/programer/kelola-akses')}?tab=laboran`} />
 
 	{#if restored}
 		<DraftNotice onremove={clear} />
@@ -109,7 +109,7 @@
 	name={$message?.name ?? ''}
 	ondone={() =>
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the path comes from resolve()
-		goto(`${resolve('/(app)/kelola-akses')}?tab=laboran`, { replace: true })}
+		goto(`${resolve('/app/programer/kelola-akses')}?tab=laboran`, { replace: true })}
 />
 
 <LeaveGuard

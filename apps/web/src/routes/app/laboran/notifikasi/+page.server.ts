@@ -1,34 +1,80 @@
 import { error, redirect } from '@sveltejs/kit';
-import * as lab from '#lib/server/dummy/labNotifications.ts';
-import * as patient from '#lib/server/dummy/patientNotifications.ts';
+import { resolve } from '$app/paths';
 import { getSessionUser } from '#lib/server/dummy/session.ts';
-import * as staff from '#lib/server/dummy/staffNotifications.ts';
-import type { SessionUser } from '#lib/roles.ts';
 import type { Actions, PageServerLoad } from './$types';
 
-// Each role reads its own notifications, the screen is the same
-function storeFor(user: SessionUser | undefined) {
-	if (user?.role === 'pasien') return { user, ...patient };
-	if (user?.role === 'laboran') return { user, ...lab };
-	if (user?.role === 'programer_tb') return { user, ...staff };
-	error(404, 'Halaman tidak ditemukan');
-}
+const sampleNotificationIds = new Set(['menunggu', 'kiriman', 'kiriman-kemarin', 'menunggu-lama']);
 
-export const load: PageServerLoad = async ({ parent }) => {
-	const store = storeFor((await parent()).user);
-	return { groups: store.notificationGroups(store.user.username) };
+export const load: PageServerLoad = ({ locals }) => {
+	if (!locals.user) redirect(302, '/auth/login');
+	if (locals.user.role !== 'laboran') error(404, 'Halaman tidak ditemukan');
+
+	//! Hardcoded, should be fetched from the database.
+	return {
+		groups: [
+			{
+				label: 'Hari Ini',
+				items: [
+					{
+						id: 'menunggu',
+						title: '4 sampel menunggu pemeriksaan',
+						time: '09:45',
+						kind: 'obat',
+						href: '/app/laboran/sampel',
+						date: 'Hari ini, 30 Desember 2026',
+						unread: true
+					},
+					{
+						id: 'kiriman',
+						title: '5 sampel dikirim dari faskes lain',
+						time: '08:30',
+						kind: 'info',
+						href: '/app/laboran/sampel',
+						date: 'Hari ini, 30 Desember 2026',
+						unread: false
+					}
+				]
+			},
+			{
+				label: 'Kemarin',
+				items: [
+					{
+						id: 'kiriman-kemarin',
+						title: '3 sampel dikirim dari faskes lain',
+						time: '10:20',
+						kind: 'info',
+						href: '/app/laboran/sampel',
+						date: 'Kemarin, 29 Desember 2026',
+						unread: false
+					}
+				]
+			},
+			{
+				label: '17 Desember 2026',
+				items: [
+					{
+						id: 'menunggu-lama',
+						title: '4 sampel menunggu pemeriksaan',
+						time: '09:45',
+						kind: 'obat',
+						href: '/app/laboran/sampel',
+						date: '17 Desember 2026',
+						unread: false
+					}
+				]
+			}
+		]
+	};
 };
 
 export const actions: Actions = {
 	read: async ({ cookies, request }) => {
-		const store = storeFor(getSessionUser(cookies));
+		const user = getSessionUser(cookies);
+		if (user?.role !== 'laboran') error(404, 'Halaman tidak ditemukan');
 
 		const id = (await request.formData()).get('id');
 		if (typeof id !== 'string') return;
 
-		store.markRead(store.user.username, id);
-		// A laboran notification also opens the list it talks about
-		const href = store.user.role === 'laboran' ? lab.notificationHref(id) : undefined;
-		if (href) redirect(303, href);
+		if (sampleNotificationIds.has(id)) redirect(303, resolve('/app/laboran/sampel'));
 	}
 };

@@ -42,7 +42,7 @@
 <div class="mx-auto max-w-md">
 	<header class="relative flex h-11 items-center justify-center">
 		<a
-			href={resolve('/(app)/sampel/[code]/qr', { code: page.params.code! })}
+			href={resolve('/app/laboran/sampel/[code]/qr', { code: page.params.code! })}
 			aria-label="Kembali"
 			class="absolute left-0 flex size-11 items-center justify-center text-primary"
 		>

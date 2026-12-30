@@ -3,9 +3,19 @@
 	import { resolve } from '$app/paths';
 	import avatar from '#lib/assets/patient/avatar.png';
 
-	type Props = { name: string; facility: string; hasUnread?: boolean };
+	type Props = {
+		name: string;
+		facility: string;
+		hasUnread?: boolean;
+		notificationHref?: string;
+	};
 
-	let { name, facility, hasUnread = false }: Props = $props();
+	let {
+		name,
+		facility,
+		hasUnread = false,
+		notificationHref = resolve('/app/programer/notifikasi')
+	}: Props = $props();
 </script>
 
 <header class="flex items-center gap-3">
@@ -14,8 +24,9 @@
 		<p class="truncate font-semibold" title={name}>{name}</p>
 		<p class="truncate text-xs text-muted" title={facility}>{facility}</p>
 	</div>
+	<!-- eslint-disable svelte/no-navigation-without-resolve -- href is resolved by the caller or default -->
 	<a
-		href={resolve('/app/notifikasi')}
+		href={notificationHref}
 		class="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-surface transition active:scale-90"
 	>
 		<Bell size={20} />
@@ -24,4 +35,5 @@
 		{/if}
 		<span class="sr-only">{hasUnread ? 'Ada notifikasi baru' : 'Notifikasi'}</span>
 	</a>
+	<!-- eslint-enable svelte/no-navigation-without-resolve -->
 </header>

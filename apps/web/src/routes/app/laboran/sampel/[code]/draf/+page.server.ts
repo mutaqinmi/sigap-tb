@@ -8,7 +8,7 @@ export const load: PageServerLoad = ({ cookies, params }) => {
 	const specimen = requireSpecimen(cookies, params.code);
 	// A draft only exists once the laboran has filled in the result
 	if (!specimen.result) {
-		redirect(303, resolve('/(app)/sampel/[code]', params));
+		redirect(303, resolve('/app/laboran/sampel/[code]', params));
 	}
 
 	const patient = findPatient(specimen.nik);

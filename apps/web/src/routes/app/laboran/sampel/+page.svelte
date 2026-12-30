@@ -18,7 +18,7 @@
 	<Button
 		variant="outline"
 		class="mt-4 border-2"
-		onclick={() => goto(resolve('/(app)/sampel/baru'))}
+		onclick={() => goto(resolve('/app/laboran/sampel/baru'))}
 	>
 		<Plus size={18} /> Ajukan Sampel Baru
 	</Button>

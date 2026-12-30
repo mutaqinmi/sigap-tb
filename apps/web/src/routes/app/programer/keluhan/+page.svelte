@@ -38,7 +38,7 @@
 	>
 		{#each filters as filter (filter.value)}
 			<a
-				href="{resolve('/(app)/keluhan')}{filter.value ? `?filter=${filter.value}` : ''}"
+				href="{resolve('/app/programer/keluhan')}{filter.value ? `?filter=${filter.value}` : ''}"
 				aria-current={filter === active ? 'true' : undefined}
 				class={[
 					'flex h-11 items-center rounded-full px-3 text-xs font-semibold transition active:scale-95',
@@ -57,7 +57,7 @@
 					{@const status = complaintStatus(item)}
 					<li class="rise" style:animation-delay="{index * 0.06}s">
 						<a
-							href={resolve('/(app)/keluhan/[id]', { id: item.id })}
+							href={resolve('/app/programer/keluhan/[id]', { id: item.id })}
 							class="block px-2.5 py-3 transition-colors active:bg-primary-soft"
 						>
 							<span class="flex items-center gap-2">

@@ -17,13 +17,13 @@ export const load: PageServerLoad = async ({ cookies, params, url }) => {
 	const specimen = requireSpecimen(cookies, params.code);
 	// The design shows this screen only after the eligibility check
 	if (needsCheck(specimen.status)) {
-		redirect(303, resolve('/(app)/sampel/[code]/kelayakan', params));
+		redirect(303, resolve('/app/laboran/sampel/[code]/kelayakan', params));
 	}
 
 	// Once a result exists this sample is shown as a report, unless the draft is being edited
 	const editing = specimen.status === 'diuji' && url.searchParams.has('sunting');
 	if (specimen.result && !editing) {
-		redirect(303, resolve('/(app)/sampel/[code]/draf', params));
+		redirect(303, resolve('/app/laboran/sampel/[code]/draf', params));
 	}
 
 	// Date and time in the facility's local time, as the form inputs expect them
@@ -120,7 +120,7 @@ const save: Actions[string] = async ({ cookies, params, request }) => {
 		notes: notes.trim() || undefined
 	};
 	// The status stays until the draft is signed
-	redirect(303, resolve('/(app)/sampel/[code]/draf', params));
+	redirect(303, resolve('/app/laboran/sampel/[code]/draf', params));
 };
 
 export const actions: Actions = {

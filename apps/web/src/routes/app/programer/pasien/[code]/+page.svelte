@@ -50,7 +50,9 @@
 		{ label: 'Status Lab', value: patient.hasResult ? 'Hasil sudah keluar' : 'Hasil belum keluar' },
 		{ label: 'Email', value: patient.email ?? '-', wide: true }
 	]);
-	const list = $derived(`${resolve('/(app)/pasien')}${indicated ? '?tab=terindikasi' : ''}`);
+	const list = $derived(
+		`${resolve('/app/programer/pasien')}${indicated ? '?tab=terindikasi' : ''}`
+	);
 </script>
 
 <svelte:head><title>{fresh ? 'Pasien Baru' : 'Detail Pasien'} · Sigap-TB</title></svelte:head>
@@ -76,7 +78,7 @@
 								<svelte:element
 									this={exam.available ? 'a' : 'div'}
 									href={exam.available
-										? resolve('/(app)/pasien/[code]/hasil/[period]', {
+										? resolve('/app/programer/pasien/[code]/hasil/[period]', {
 												code: patient.code,
 												period: exam.key
 											})
@@ -127,7 +129,7 @@
 					</ul>
 				</Panel>
 				<a
-					href={resolve('/(app)/pasien/[code]/obat', { code: patient.code })}
+					href={resolve('/app/programer/pasien/[code]/obat', { code: patient.code })}
 					class="flex h-12 items-center justify-center gap-2 rounded-full border border-primary text-sm font-bold text-primary transition active:scale-95"
 				>
 					<Plus size={18} /> Tambah Obat

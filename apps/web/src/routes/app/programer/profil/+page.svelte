@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { ArrowRight, FileText, Lock, LogOut, Users } from '@lucide/svelte';
+	import { ArrowRight, Lock, LogOut, Users } from '@lucide/svelte';
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import avatar from '#lib/assets/patient/avatar.png';
@@ -8,20 +8,6 @@
 	let { data }: PageProps = $props();
 
 	const profile = $derived(data.profile);
-
-	const menu = $derived({
-		health: {
-			label: 'Data Kesehatan Awal',
-			icon: FileText,
-			href: `${resolve('/(app)/data-kesehatan')}?from=profil`
-		},
-		access: {
-			label: 'Kelola Akun Akses',
-			icon: Users,
-			href: resolve('/(app)/[section]', { section: 'kelola-akses' })
-		},
-		password: { label: 'Ubah Kata Sandi', icon: Lock, href: resolve('/lupa-sandi') }
-	});
 
 	const box = 'overflow-hidden rounded-lg border border-[#eaeaea] bg-[#f6f6f6]';
 	const row =
@@ -43,7 +29,7 @@
 		</div>
 
 		<div class="grid gap-4">
-			<section class="{box} p-[3px]">
+			<section class="{box} p-0.75">
 				<h2 class="px-2.5 py-1.5 text-sm leading-6 font-semibold">Data Akun</h2>
 				<dl class="divide-y divide-[#eeeeee] rounded-[5px] border border-[#eaeaea] bg-white">
 					{#each profile.rows as item (item.label)}
@@ -56,18 +42,20 @@
 			</section>
 
 			<nav aria-label="Pengaturan akun" class="{box} divide-y divide-[#eaeaea]">
-				{#each profile.links as key (key)}
-					{@const link = menu[key]}
-					<!-- Every address above comes from resolve() -->
-					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
-					<a href={link.href} class={row}>
-						<link.icon size={20} />
-						<span class="flex-1">{link.label}</span>
-						<span class="flex size-[26px] items-center justify-center rounded-full bg-white">
-							<ArrowRight size={14} />
-						</span>
-					</a>
-				{/each}
+				<a href={resolve('/app/programer/kelola-akses')} class={row}>
+					<Users size={20} />
+					<span class="flex-1">Kelola Akun Akses</span>
+					<span class="flex size-6.5 items-center justify-center rounded-full bg-white">
+						<ArrowRight size={14} />
+					</span>
+				</a>
+				<a href={resolve('/auth/lupa-sandi')} class={row}>
+					<Lock size={20} />
+					<span class="flex-1">Ubah Kata Sandi</span>
+					<span class="flex size-6.5 items-center justify-center rounded-full bg-white">
+						<ArrowRight size={14} />
+					</span>
+				</a>
 			</nav>
 
 			<form method="POST" action="?/logout" class={box} use:enhance>

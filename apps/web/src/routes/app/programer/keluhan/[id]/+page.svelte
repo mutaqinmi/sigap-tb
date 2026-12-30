@@ -26,7 +26,7 @@
 <svelte:head><title>Detail Keluhan · Sigap-TB</title></svelte:head>
 
 <div class="mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col md:max-w-xl">
-	<PageHeader title="Detail Keluhan" back={resolve('/(app)/keluhan')} />
+	<PageHeader title="Detail Keluhan" back={resolve('/app/programer/keluhan')} />
 
 	<div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
 		<h2 class="text-xl font-semibold text-primary">ID {complaint.patientCode}</h2>
@@ -38,7 +38,7 @@
 		{/if}
 	</div>
 	<a
-		href={resolve('/(app)/pasien/[code]', { code: complaint.patientCode })}
+		href={resolve('/app/programer/pasien/[code]', { code: complaint.patientCode })}
 		class="flex min-h-11 w-fit items-center text-sm text-muted underline underline-offset-2"
 	>
 		{complaint.name}
@@ -67,7 +67,7 @@
 				</p>
 				{#if complaint.decision === 'periksa'}
 					<a
-						href={resolve('/(app)/jadwal')}
+						href={resolve('/app/programer/jadwal')}
 						class="flex h-12 items-center justify-center rounded-full bg-primary text-sm font-bold text-white"
 					>
 						Lihat Jadwal

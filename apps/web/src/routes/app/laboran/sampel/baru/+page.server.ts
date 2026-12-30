@@ -78,6 +78,6 @@ export const actions: Actions = {
 			);
 		}
 
-		redirect(303, resolve('/(app)/sampel/[code]/qr', { code: specimen.code }));
+		redirect(303, resolve('/app/laboran/sampel/[code]/qr', { code: specimen.code }));
 	}
 };

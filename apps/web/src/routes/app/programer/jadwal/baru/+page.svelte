@@ -59,7 +59,7 @@
 <svelte:head><title>Tambah Jadwal Poli · Sigap-TB</title></svelte:head>
 
 <div class="mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col md:max-w-xl">
-	<PageHeader title="Tambah Jadwal Poli" back={resolve('/(app)/jadwal')} />
+	<PageHeader title="Tambah Jadwal Poli" back={resolve('/app/programer/jadwal')} />
 
 	{#if restored}
 		<DraftNotice onremove={clear} />
