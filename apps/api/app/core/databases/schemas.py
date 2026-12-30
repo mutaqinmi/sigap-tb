@@ -1,7 +1,7 @@
 from datetime import date, datetime, time
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .models.enums import (
     AdherenceMonitoringStatus,
@@ -96,12 +96,12 @@ class PatientListItem(BaseModel):
 
 
 class PatientCreate(BaseModel):
-    name: str
-    national_id: str | None = None
-    medical_record_number: str | None = None
+    name: str = Field(max_length=150)
+    national_id: str | None = Field(default=None, max_length=255)
+    medical_record_number: str | None = Field(default=None, max_length=30)
     gender: Gender | None = None
     date_of_birth: date | None = None
-    phone_number: str | None = None
+    phone_number: str | None = Field(default=None, max_length=20)
     address: str | None = None
     cluster_id: UUID | None = None
 
@@ -110,6 +110,8 @@ class PatientCreate(BaseModel):
         self.name = self.name.strip()
         if not self.name:
             raise ValueError("Patient name must not be empty")
+        if self.date_of_birth is not None and self.date_of_birth > date.today():
+            raise ValueError("Date of birth cannot be in the future")
         for field in ("national_id", "medical_record_number", "phone_number", "address"):
             value = getattr(self, field)
             if value is not None:
@@ -119,22 +121,26 @@ class PatientCreate(BaseModel):
 
 
 class PatientUpdate(BaseModel):
-    name: str | None = None
-    national_id: str | None = None
-    medical_record_number: str | None = None
+    name: str | None = Field(default=None, max_length=150)
+    national_id: str | None = Field(default=None, max_length=255)
+    medical_record_number: str | None = Field(default=None, max_length=30)
     gender: Gender | None = None
     date_of_birth: date | None = None
-    phone_number: str | None = None
+    phone_number: str | None = Field(default=None, max_length=20)
     address: str | None = None
 
     @model_validator(mode="after")
     def normalize_fields(self) -> "PatientUpdate":
         if not self.model_fields_set:
             raise ValueError("At least one field must be provided")
+        if "name" in self.model_fields_set and self.name is None:
+            raise ValueError("Patient name cannot be null")
         if self.name is not None:
             self.name = self.name.strip()
             if not self.name:
                 raise ValueError("Patient name must not be empty")
+        if self.date_of_birth is not None and self.date_of_birth > date.today():
+            raise ValueError("Date of birth cannot be in the future")
         for field in ("national_id", "medical_record_number", "phone_number", "address"):
             value = getattr(self, field)
             if value is not None:
