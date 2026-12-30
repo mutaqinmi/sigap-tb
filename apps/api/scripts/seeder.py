@@ -4,17 +4,17 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 
-from app.core.databases.engine import SessionLocal
-from app.core.databases.models import (
+from core.databases.engine import SessionLocal
+from core.databases.models import (
     Cluster,
     ClusterType,
     Patient,
     User,
     UserRole,
 )
-from app.core.services.auth import hasher
+from core.services.auth import hasher
 
 
 def seed() -> dict:
