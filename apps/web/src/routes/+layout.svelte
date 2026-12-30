@@ -3,9 +3,11 @@
 	import { onNavigate } from '$app/navigation';
 	import favicon from '#lib/assets/favicon.svg';
 	import type { LayoutProps } from './$types';
-	import { QueryClientProvider } from '@tanstack/svelte-query'
+	import { QueryClient, QueryClientProvider } from '@tanstack/svelte-query'
 
-	let { data, children }: LayoutProps = $props();
+	let { children }: LayoutProps = $props();
+
+	const queryClient = new QueryClient();
 
 	// Cross-fade between pages where the browser supports view transitions
 	onNavigate((navigation) => {
@@ -26,6 +28,6 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-<QueryClientProvider client={data.queryClient}>
+<QueryClientProvider client={queryClient}>
 	{@render children()}
 </QueryClientProvider>
