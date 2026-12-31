@@ -8,7 +8,7 @@ export type ProfileLink = 'health' | 'access' | 'password';
 // Which menu rows each role gets on the profile screen
 const LINKS: Record<Role, ProfileLink[]> = {
 	laboran: ['password'],
-	programer_tb: ['access', 'password'],
+	programer: ['access', 'password'],
 	pasien: ['health', 'password']
 };
 
@@ -20,13 +20,13 @@ export function profileView(username: string, companion = false) {
 
 	const profile = PROFILES[username];
 	const id = { label: 'ID Pengguna', value: profile.id };
-	const email = { label: 'Email', value: account.email };
+	const email = { label: 'Email', value: account.email ?? '-' };
 	const phone = { label: 'No HP', value: '081234567890' };
 	const facility = { label: 'Faskes', value: profile.facility ?? '-' };
 
 	const rows: Record<Role, { label: string; value: string }[]> = {
 		laboran: [id, email, phone, facility],
-		programer_tb: [id, email, phone, facility],
+		programer: [id, email, phone, facility],
 		pasien: [
 			id,
 			{ label: 'NIK', value: '0000000000000000' },

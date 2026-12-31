@@ -27,6 +27,6 @@ export const actions: Actions = {
 		}
 
 		endSession(cookies);
-		redirect(303, `${resolve('/login')}?reset=1`);
+		redirect(303, `${resolve('/auth/login')}?reset=1`);
 	}
 };

@@ -3,28 +3,30 @@ from datetime import datetime, timedelta, timezone
 from math import ceil
 from uuid import UUID, uuid4
 
-from fastapi import HTTPException
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
 from core.databases.models import (
     AuditLog,
     Cluster,
     Patient,
+    PatientScreening,
     Specimen,
+    SpecimenCategory,
     SpecimenEligibilityCheck,
     SpecimenStatus,
     SpecimenStorageMethod,
     User,
-    Gender,
-    PatientScreening,
-    SpecimenCategory,
 )
+from core.databases.models.patients import RegistrationKey
 from core.databases.schemas import (
+    ExistingPatient,
     SpecimenCreate,
     SpecimenEligibilityCreate,
     SpecimenRegistrationCreate,
 )
+from core.services.events import audit
+from core.services.screening import save_screening
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 WIB = timezone(timedelta(hours=7))
 STORAGE_DURATIONS = {
@@ -48,9 +50,7 @@ def generate_qr_code(
     """Generate a unique short QR code like PG-4M8T2X or SW-7K3Q9D."""
     prefix = QR_CODE_PREFIXES[category]
     for _ in range(20):
-        body = "".join(
-            secrets.choice(QR_CODE_ALPHABET) for _ in range(QR_CODE_BODY_LENGTH)
-        )
+        body = "".join(secrets.choice(QR_CODE_ALPHABET) for _ in range(QR_CODE_BODY_LENGTH))
         qr_code = f"{prefix}-{body}"
         if (reserved_codes is None or qr_code not in reserved_codes) and db.scalar(
             select(Specimen.id).where(Specimen.qr_code == qr_code)
@@ -70,19 +70,29 @@ def calculate_storage_deadline(
     return collected_at + STORAGE_DURATIONS[storage_method]
 
 
-def create_specimen(db: Session, specimen_data: SpecimenCreate) -> Specimen:
+def create_specimen(
+    db: Session, specimen_data: SpecimenCreate, user: User, screening_id=None
+) -> Specimen:
     """Create a specimen and calculate its storage deadline."""
     patient = db.get(Patient, specimen_data.patient_id)
     if patient is None or patient.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Patient not found")
 
-    for cluster_id in (
-        specimen_data.origin_cluster_id,
-        specimen_data.examining_cluster_id,
+    if (
+        not user.cluster_id
+        or patient.cluster_id != user.cluster_id
+        or specimen_data.examining_cluster_id != user.cluster_id
     ):
-        if db.get(Cluster, cluster_id) is None:
-            raise HTTPException(status_code=404, detail="Health facility not found")
+        raise HTTPException(404, "Patient or facility not found")
+    facility = db.get(Cluster, specimen_data.examining_cluster_id)
+    if not facility or not db.get(Cluster, specimen_data.origin_cluster_id):
+        raise HTTPException(404, "Health facility not found")
 
+    if (
+        facility.supported_methods is not None
+        and specimen_data.test_method.value not in facility.supported_methods
+    ):
+        raise HTTPException(422, "Unsupported facility method")
     collected_at = datetime.combine(
         specimen_data.collected_date,
         specimen_data.collected_time,
@@ -96,196 +106,77 @@ def create_specimen(db: Session, specimen_data: SpecimenCreate) -> Specimen:
     specimen_id = uuid4()
     specimen = Specimen(
         id=specimen_id,
+        created_by_id=user.id,
+        screening_id=screening_id,
+        examination_period=specimen_data.examination_period,
         qr_code=generate_qr_code(db, specimen_data.category),
         patient_id=specimen_data.patient_id,
         test_method=specimen_data.test_method,
         collected_at=collected_at,
         storage_method=specimen_data.storage_method,
-        storage_deadline_at=calculate_storage_deadline(
-            collected_at, specimen_data.storage_method
-        ),
+        storage_deadline_at=calculate_storage_deadline(collected_at, specimen_data.storage_method),
         origin_cluster_id=specimen_data.origin_cluster_id,
         examining_cluster_id=specimen_data.examining_cluster_id,
         notes=specimen_data.notes,
         category=specimen_data.category,
     )
     db.add(specimen)
-    db.commit()
-    db.refresh(specimen)
+    db.flush()
+    audit(db, user, specimen, "collected", status=specimen.status.value)
     return specimen
 
 
-def get_specimen(db: Session, qr_code: str) -> Specimen:
-    """Get one specimen by its QR code. Raises HTTPException if not found or deleted."""
-    specimen = db.scalars(
-        select(Specimen).where(
-            Specimen.qr_code == qr_code,
-            Specimen.deleted_at.is_(None),
-        )
-    ).first()
-    if specimen is None:
-        raise HTTPException(status_code=404, detail="Specimen not found")
+def get_specimen(db, identifier, user, lock=False):
+    try:
+        identifier = UUID(str(identifier))
+    except ValueError:
+        pass
+    condition = (
+        Specimen.id == identifier
+        if isinstance(identifier, UUID)
+        else Specimen.qr_code == identifier
+    )
+    stmt = select(Specimen).where(
+        condition, Specimen.deleted_at.is_(None), Specimen.examining_cluster_id == user.cluster_id
+    )
+    specimen = db.scalar(stmt.with_for_update() if lock else stmt)
+    if not specimen or not user.cluster_id:
+        raise HTTPException(404, "Specimen not found")
     return specimen
 
 
 def register_patient_and_specimens(
-    db: Session,
-    payload: SpecimenRegistrationCreate,
-    lab_user: User,
-) -> dict:
-    cluster_id = lab_user.cluster_id
-    if cluster_id is None:
-        raise HTTPException(status_code=403, detail="Laboran facility is not configured")
-
-    patient_data = payload.patient
-    gender_value = patient_data.gender.strip().upper()
-    if gender_value not in {"L", "P"}:
-        raise HTTPException(status_code=422, detail="Gender must be L or P")
-
-    origin_cluster = db.get(Cluster, payload.origin_cluster_id)
-    examining_cluster = db.get(Cluster, payload.examining_cluster_id)
-    if origin_cluster is None or examining_cluster is None:
-        raise HTTPException(status_code=404, detail="Health facility not found")
-    if payload.examining_cluster_id != cluster_id:
-        raise HTTPException(
-            status_code=403,
-            detail="Examining facility must match the authenticated Laboran facility",
-        )
-
-    patient = None
-    if patient_data.patient_id is not None:
-        patient = db.get(Patient, patient_data.patient_id)
-        if patient is None or patient.deleted_at is not None:
-            raise HTTPException(status_code=404, detail="Patient not found")
-        patient.name = patient_data.name
-        patient.gender = Gender(gender_value)
-        patient.date_of_birth = patient_data.date_of_birth
-        patient.phone_number = patient_data.phone_number
-        if patient_data.medical_record_number:
-            patient.medical_record_number = patient_data.medical_record_number
+    db: Session, payload: SpecimenRegistrationCreate, lab_user: User, key: str
+):
+    cluster = lab_user.cluster_id
+    if not cluster:
+        raise HTTPException(403, "Facility required")
+    db.add(RegistrationKey(user_id=lab_user.id, key=key))
+    db.flush()
+    if isinstance(payload.patient, ExistingPatient):
+        patient = db.get(Patient, payload.patient.patient_id)
+        if not patient or patient.deleted_at or patient.cluster_id != cluster:
+            raise HTTPException(404, "Patient not found")
     else:
-        if not patient_data.name.strip():
-            raise HTTPException(status_code=422, detail="Patient name is required")
-        if not patient_data.phone_number.strip():
-            raise HTTPException(status_code=422, detail="Patient phone number is required")
-        if patient_data.medical_record_number:
-            existing_patient = db.scalars(
-                select(Patient).where(
-                    Patient.medical_record_number == patient_data.medical_record_number,
-                    Patient.deleted_at.is_(None),
-                )
-            ).first()
-            if existing_patient is not None:
-                raise HTTPException(
-                    status_code=409,
-                    detail="Medical record number already exists; provide patient_id",
-                )
-        patient = Patient(
-            id=uuid4(),
-            cluster_id=cluster_id,
-            medical_record_number=patient_data.medical_record_number,
-            name=patient_data.name.strip(),
-            gender=Gender(gender_value),
-            date_of_birth=patient_data.date_of_birth,
-            phone_number=patient_data.phone_number.strip(),
-        )
+        if payload.patient.cluster_id not in (None, cluster):
+            raise HTTPException(403, "Invalid facility")
+        patient = Patient(**payload.patient.model_dump(exclude={"cluster_id"}), cluster_id=cluster)
         db.add(patient)
         db.flush()
-
-    screening = PatientScreening(
-        patient_id=patient.id,
-        diabetes_mellitus=payload.screening.diabetes_mellitus,
-        hiv_status=payload.screening.hiv_status,
-        smoking=payload.screening.smoking,
-        passive_smoking=payload.screening.passive_smoking,
-        previous_tb_treatment=payload.screening.previous_tb_treatment,
-        last_tb_medication_date=payload.screening.last_tb_medication_date,
-        recent_complaints=payload.screening.recent_complaints,
-        checked_by_id=lab_user.id,
-    )
-    db.add(screening)
-    db.flush()
-
-    categories = list(dict.fromkeys(payload.categories))
-    if not categories:
-        raise HTTPException(status_code=422, detail="At least one specimen category is required")
-    if len(categories) > 2:
-        raise HTTPException(status_code=422, detail="Maximum two specimen categories are allowed")
-
-    collected_at = datetime.combine(
-        payload.collected_date,
-        payload.collected_time,
-        tzinfo=WIB,
-    )
-    if collected_at > datetime.now(timezone.utc):
-        raise HTTPException(status_code=422, detail="Specimen collection time cannot be in the future")
-
-    specimens = []
-    reserved_codes: set[str] = set()
-    for category in categories:
-        specimen_id = uuid4()
-        specimen = Specimen(
-            id=specimen_id,
-            qr_code=generate_qr_code(db, category, reserved_codes),
-            patient_id=patient.id,
-            origin_cluster_id=payload.origin_cluster_id,
-            examining_cluster_id=payload.examining_cluster_id,
-            created_by_id=lab_user.id,
-            status=SpecimenStatus.collected,
-            collected_at=collected_at,
-            test_method=payload.test_method,
-            storage_method=payload.storage_method,
-            storage_deadline_at=calculate_storage_deadline(
-                collected_at,
-                payload.storage_method,
-            ),
-            category=category,
-            notes=payload.notes,
+    if payload.screening_id:
+        screening = db.get(PatientScreening, payload.screening_id)
+        if not screening or screening.patient_id != patient.id or not screening.verified_at:
+            raise HTTPException(409, "Verified screening required")
+    else:
+        screening = save_screening(db, patient, lab_user, payload.screening, True)
+    specimens = [
+        create_specimen(
+            db, SpecimenCreate(patient_id=patient.id, **item.model_dump()), lab_user, screening.id
         )
-        db.add(specimen)
-        specimens.append(specimen)
-
+        for item in payload.specimens
+    ]
     db.commit()
-    db.refresh(patient)
-    db.refresh(screening)
-    for specimen in specimens:
-        db.refresh(specimen)
-    return {
-        "patient": {
-            "id": str(patient.id),
-            "name": patient.name,
-            "gender": patient.gender.value,
-            "date_of_birth": patient.date_of_birth.isoformat() if patient.date_of_birth else None,
-            "phone_number": patient.phone_number,
-            "medical_record_number": patient.medical_record_number,
-        },
-        "screening": {
-            "id": str(screening.id),
-            "patient_id": str(screening.patient_id),
-            "diabetes_mellitus": screening.diabetes_mellitus,
-            "hiv_status": screening.hiv_status,
-            "smoking": screening.smoking,
-            "passive_smoking": screening.passive_smoking,
-            "previous_tb_treatment": screening.previous_tb_treatment,
-            "last_tb_medication_date": screening.last_tb_medication_date,
-            "recent_complaints": screening.recent_complaints,
-            "checked_at": screening.checked_at,
-        },
-        "specimens": specimens,
-    }
-
-
-def list_lab_specimens(db: Session, cluster_id: UUID) -> list[Specimen]:
-    return list(
-        db.scalars(
-            select(Specimen)
-            .where(
-                Specimen.examining_cluster_id == cluster_id,
-                Specimen.deleted_at.is_(None),
-            )
-            .order_by(Specimen.storage_deadline_at.asc().nulls_last())
-        )
-    )
+    return {"patient": patient, "screening": screening, "specimens": specimens}
 
 
 def get_specimen_eligibility(specimen: Specimen) -> dict:
@@ -295,9 +186,7 @@ def get_specimen_eligibility(specimen: Specimen) -> dict:
     now = datetime.now(timezone.utc)
     expired = None if deadline is None else now >= deadline
     remaining_seconds = (
-        max(0, ceil((deadline - now).total_seconds()))
-        if deadline is not None
-        else None
+        max(0, ceil((deadline - now).total_seconds())) if deadline is not None else None
     )
     return {
         "specimen": specimen,
@@ -327,10 +216,10 @@ def record_specimen_eligibility(
             status_code=409,
             detail="Specimen collection time is in the future",
         )
-    if specimen.status in {SpecimenStatus.tested, SpecimenStatus.completed}:
+    if specimen.status != SpecimenStatus.received:
         raise HTTPException(
             status_code=409,
-            detail="Specimen eligibility cannot be changed after testing",
+            detail="Receipt required before eligibility",
         )
     expired = checked_at >= deadline
     eligible = check_data.eligible and not expired
@@ -349,14 +238,13 @@ def record_specimen_eligibility(
     check = SpecimenEligibilityCheck(
         specimen_id=specimen.id,
         eligible=eligible,
+        **check_data.model_dump(exclude={"eligible", "rejection_reason"}),
         rejection_reason=rejection_reason,
         checked_by_id=checked_by.id,
         checked_at=checked_at,
     )
     old_status = specimen.status.value
-    old_lab_received_at = (
-        specimen.lab_received_at.isoformat() if specimen.lab_received_at else None
-    )
+    old_lab_received_at = specimen.lab_received_at.isoformat() if specimen.lab_received_at else None
     specimen.status = SpecimenStatus.eligible if eligible else SpecimenStatus.ineligible
     if specimen.lab_received_at is None:
         specimen.lab_received_at = checked_at
@@ -374,6 +262,7 @@ def record_specimen_eligibility(
             },
             new_data={
                 "status": specimen.status.value,
+                "cluster_id": str(checked_by.cluster_id),
                 "eligible": eligible,
                 "rejection_reason": rejection_reason,
                 "storage_deadline_at": deadline.isoformat(),

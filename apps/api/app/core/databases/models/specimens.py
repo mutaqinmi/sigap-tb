@@ -36,6 +36,9 @@ from .enums import (
 
 class Specimen(Base):
     __tablename__ = "specimens"
+    examination_period: Mapped[str | None]
+    screening_id: Mapped[UUID | None] = mapped_column(ForeignKey("patient_screenings.id", name="fk_specimen_screening"))
+
     __table_args__ = (
         CheckConstraint("lab_received_at IS NULL OR lab_received_at >= collected_at", name="ck_specimens_lab_received_after_collection"),
         Index("ix_specimens_patient_id", "patient_id"),
@@ -65,8 +68,18 @@ class Specimen(Base):
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+    @property
+    def display_code(self) -> str:
+        return self.qr_code
+
+
 class SpecimenEligibilityCheck(Base):
     __tablename__ = "specimen_eligibility_checks"
+    container_intact: Mapped[bool | None]
+    label_match: Mapped[bool | None]
+    sufficient_volume: Mapped[bool | None]
+    storage_compliant: Mapped[bool | None]
+
     __table_args__ = (
         CheckConstraint(
             "eligible OR rejection_reason IS NOT NULL",
@@ -86,6 +99,11 @@ class SpecimenEligibilityCheck(Base):
 
 class TestResult(Base):
     __tablename__ = "test_results"
+    version: Mapped[int] = mapped_column(server_default="1")
+    technical_outcome: Mapped[str | None]
+    previous_attempt_id: Mapped[UUID | None] = mapped_column(ForeignKey("test_results.id", name="fk_result_previous"))
+    reviewer_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", name="fk_result_reviewer"))
+
     __table_args__ = (
         Index("ix_test_results_specimen_id", "specimen_id"),
         Index("ix_test_results_patient_id", "patient_id"),
@@ -118,6 +136,13 @@ class TestResult(Base):
 
 class TestReport(Base):
     __tablename__ = "test_reports"
+    version: Mapped[int] = mapped_column(server_default="1")
+    source_version: Mapped[int] = mapped_column(server_default="1")
+    edited_content: Mapped[str | None]
+    returned_reason: Mapped[str | None]
+    submitted_by_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", name="fk_report_submitter"))
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     __table_args__ = (CheckConstraint("status <> 'final' OR (final_content IS NOT NULL AND approved_by_id IS NOT NULL)", name="ck_test_reports_final_approval"),)
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()"))

@@ -1,11 +1,10 @@
+from core.agent.retriever import search_guidelines
 from langchain_core.tools import tool
-import subprocess
+
 
 @tool
-def command_line_tool(command: str) -> str:
-    """Run a command in the terminal."""
-    try:
-        result = subprocess.run(command, shell=True, capture_output=True, text=True)
-        return result.stdout if result.returncode == 0 else result.stderr
-    except Exception as e:
-        return str(e)
+def lookup_guideline(question: str) -> list[dict]:
+    """Search locally stored guidelines for a short clinical question."""
+    if not question.strip() or len(question) > 2000:
+        raise ValueError("Invalid question")
+    return search_guidelines(question, top_k=4)

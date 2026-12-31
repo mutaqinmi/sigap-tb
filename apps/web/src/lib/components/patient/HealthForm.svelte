@@ -2,7 +2,7 @@
 	import { Check } from '@lucide/svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
-	import { superForm, type Infer, type SuperValidated } from 'sveltekit-superforms';
+	import { superForm, defaults } from 'sveltekit-superforms';
 	import Panel from '#lib/components/patient/Panel.svelte';
 	import RadioList from '#lib/components/patient/RadioList.svelte';
 	import {
@@ -15,16 +15,31 @@
 	} from '#lib/schemas/healthData.ts';
 
 	type Props = {
-		data: SuperValidated<Infer<typeof healthDataSchema>>;
+		patientId: string;
 		saved: HealthData | null;
 		byCompanion: boolean;
 	};
 
-	let { data, saved, byCompanion }: Props = $props();
+	let { patientId, saved, byCompanion }: Props = $props();
 
-	// superForm takes the initial value once and tracks the form itself
+	import { zod4Client } from 'sveltekit-superforms/adapters';
+	import { useScreening } from '#lib/queries/screening.ts';
+	const save = useScreening();
+	// Initialize once to preserve edits across background refetches.
 	// svelte-ignore state_referenced_locally
-	const { form, errors, submitting, enhance } = superForm(data, { resetForm: false });
+	const initial = defaults(
+		saved ?? { history: '', lastTaken: '', complaint: '', other: '' },
+		zod4Client(healthDataSchema)
+	);
+	const { form, errors, submitting, enhance } = superForm(initial, {
+		SPA: true,
+		resetForm: false,
+		validators: zod4Client(healthDataSchema),
+		async onUpdate({ form }) {
+			if (form.valid)
+				await save.mutateAsync({ id: patientId, answers: form.data }).catch(() => undefined);
+		}
+	});
 
 	const complete = $derived(healthDataSchema.safeParse($form).success);
 	// Compared with what is stored, so undoing an edit disables the button again
@@ -86,6 +101,7 @@
 		{/if}
 	</Panel>
 
+	{#if save.isError}<p role="alert">Data gagal disimpan. Coba lagi.</p>{/if}
 	<div role="status">
 		{#if saved && !changed}
 			<p

@@ -1,14 +1,18 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
+from core.databases import responses
 from core.databases.engine import get_db
 from core.databases.models import DailySamplePlan, LabDailyQuota, User, UserRole
 from core.databases.schemas import LabQuotaCreate
 from core.services.auth import current_user, require_roles
-from core.services.laboran import generate_daily_plan, get_or_create_quota, require_facility
+from core.services.laboran import (
+    generate_daily_plan,
+    get_or_create_quota,
+    require_facility,
+)
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 router = APIRouter(
     prefix="/sample-plans",
@@ -17,8 +21,17 @@ router = APIRouter(
 )
 
 
-@router.get("/daily", dependencies=[Depends(require_roles(UserRole.lab_technician))])
-def get_daily_sample_plan(plan_date: date,db: Session = Depends(get_db),user: User = Depends(require_roles(UserRole.lab_technician)),) -> dict:
+@router.get(
+    "/daily",
+    dependencies=[Depends(require_roles(UserRole.lab_technician))],
+    response_model=responses.Plan,
+    response_model_exclude_unset=True,
+)
+def get_daily_sample_plan(
+    plan_date: date,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.lab_technician)),
+) -> dict:
     cluster_id = require_facility(user)
     plan = db.scalars(
         select(DailySamplePlan).where(
@@ -43,8 +56,17 @@ def get_daily_sample_plan(plan_date: date,db: Session = Depends(get_db),user: Us
     }
 
 
-@router.post("/daily/generate",dependencies=[Depends(require_roles(UserRole.lab_technician))],)
-def generate_daily_sample_plan(plan_date: date,db: Session = Depends(get_db),user: User = Depends(require_roles(UserRole.lab_technician)),) -> dict:
+@router.post(
+    "/daily/generate",
+    dependencies=[Depends(require_roles(UserRole.lab_technician))],
+    response_model=responses.Plan,
+    response_model_exclude_unset=True,
+)
+def generate_daily_sample_plan(
+    plan_date: date,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.lab_technician)),
+) -> dict:
     plan = generate_daily_plan(db, plan_date, user)
     return {
         "id": str(plan.id),
@@ -55,10 +77,31 @@ def generate_daily_sample_plan(plan_date: date,db: Session = Depends(get_db),use
     }
 
 
-@router.get("/quota", dependencies=[Depends(require_roles(UserRole.lab_technician))])
-def get_daily_testing_quota(plan_date: date,db: Session = Depends(get_db),user: User = Depends(require_roles(UserRole.lab_technician)),) -> dict:
+@router.get(
+    "/quota",
+    dependencies=[Depends(require_roles(UserRole.lab_technician))],
+    response_model=responses.Quota,
+    response_model_exclude_unset=True,
+)
+def get_daily_testing_quota(
+    plan_date: date,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.lab_technician)),
+) -> dict:
     cluster_id = require_facility(user)
-    quota = get_or_create_quota(db, cluster_id, plan_date)
+    quota = db.scalar(
+        select(LabDailyQuota).where(
+            LabDailyQuota.cluster_id == cluster_id, LabDailyQuota.quota_date == plan_date
+        )
+    )
+    if not quota:
+        return {
+            "id": None,
+            "quota_date": plan_date,
+            "daily_limit": 30,
+            "used_count": 0,
+            "remaining_count": 30,
+        }
     return {
         "id": str(quota.id),
         "quota_date": quota.quota_date.isoformat(),
@@ -68,24 +111,27 @@ def get_daily_testing_quota(plan_date: date,db: Session = Depends(get_db),user: 
     }
 
 
-@router.put("/quota", dependencies=[Depends(require_roles(UserRole.lab_technician))])
-def set_daily_testing_quota(payload: LabQuotaCreate,db: Session = Depends(get_db),user: User = Depends(require_roles(UserRole.lab_technician)),) -> dict:
+@router.put(
+    "/quota",
+    dependencies=[Depends(require_roles(UserRole.lab_technician))],
+    response_model=responses.Quota,
+    response_model_exclude_unset=True,
+)
+def set_daily_testing_quota(
+    payload: LabQuotaCreate,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.lab_technician)),
+) -> dict:
     cluster_id = require_facility(user)
-    if payload.daily_limit < 1:
-        from fastapi import HTTPException
-        raise HTTPException(status_code=422, detail="Daily limit must be at least 1")
-    quota = db.scalars(
-        select(LabDailyQuota).where(
-            LabDailyQuota.cluster_id == cluster_id,
-            LabDailyQuota.quota_date == payload.quota_date,
-        )
-    ).first()
-    if quota is None:
-        quota = get_or_create_quota(db, cluster_id, payload.quota_date, payload.daily_limit)
-    else:
-        quota.daily_limit = payload.daily_limit
-        db.commit()
-        db.refresh(quota)
+    from core.services.events import audit
+    from fastapi import HTTPException
+
+    quota = get_or_create_quota(db, cluster_id, payload.quota_date, payload.daily_limit)
+    if payload.daily_limit < quota.used_count:
+        raise HTTPException(409, "Limit below existing usage")
+    quota.daily_limit = payload.daily_limit
+    audit(db, user, quota, "quota_updated", limit=payload.daily_limit)
+    db.commit()
     return {
         "id": str(quota.id),
         "quota_date": quota.quota_date.isoformat(),

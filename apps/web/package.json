@@ -9,7 +9,8 @@
 	},
 	"scripts": {
 		"dev": "vite dev",
-		"build": "vite build",
+		"api:generate": "openapi-typescript ../api/openapi.json -o src/lib/api.generated.d.ts",
+		"build": "bun --bun vite build",
 		"preview": "vite preview",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
@@ -34,6 +35,7 @@
 		"eslint-config-prettier": "^10.1.8",
 		"eslint-plugin-svelte": "^3.24.1",
 		"globals": "^17.14.0",
+		"openapi-typescript": "7.13.0",
 		"playwright": "^1.65.1",
 		"prettier": "^3.10.1",
 		"prettier-plugin-svelte": "^4.1.1",

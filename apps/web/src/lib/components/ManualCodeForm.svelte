@@ -1,16 +1,20 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
 	import { superForm, type Infer, type SuperValidated } from 'sveltekit-superforms';
 	import { zod4Client } from 'sveltekit-superforms/adapters';
 	import { isAxiosError } from 'axios';
 	import { specimenCodeSchema } from '#lib/schemas/specimen.ts';
-	import { checkSpecimen, type SpecimenDetail } from '#lib/queries/checkSpecimen.ts';
+	import { useQueryClient } from '@tanstack/svelte-query';
+	import type { Schema } from '#lib/api.ts';
+	import { specimen } from '#lib/queries/checkSpecimen.ts';
 
-	type Props = { data: SuperValidated<Infer<typeof specimenCodeSchema>> };
+	type Props = { userId: string; data: SuperValidated<Infer<typeof specimenCodeSchema>> };
 
-	let { data }: Props = $props();
-	let result = $state<SpecimenDetail | null>(null);
+	const client = useQueryClient();
+	let { data, userId }: Props = $props();
+	let result = $state<Schema['SpecimenRead'] | null>(null);
 	let message = $state<string | null>(null);
 
 	// superForm takes the initial value once and tracks the form itself
@@ -24,7 +28,7 @@
 			result = null;
 			message = null;
 			try {
-				result = await checkSpecimen(form.data.code);
+				result = await client.query(specimen(userId, form.data.code));
 			} catch (error) {
 				message = isAxiosError(error)
 					? error.response?.status === 404
@@ -79,7 +83,12 @@
 	{/if}
 	{#if result}
 		<div role="status" class="mt-3 rounded-field border border-line p-3 text-sm">
-			<p class="font-semibold">{result.qr_code}</p>
+			<a
+				class="font-semibold underline"
+				href={resolve('/app/laboran/pindai/[code]', { code: result.qr_code })}
+			>
+				{result.qr_code} · Lihat detail
+			</a>
 			<p class="mt-1">Status: {result.status}</p>
 		</div>
 	{/if}

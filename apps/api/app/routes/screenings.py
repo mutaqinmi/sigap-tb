@@ -1,146 +1,91 @@
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from core.databases.engine import get_db
+from core.databases.models import PatientScreening, User, UserRole
+from core.databases.schemas import PatientScreeningCreate, PatientScreeningRead
+from core.services.auth import current_user, require_roles
+from core.services.patient_access import get_accessible_patient
+from core.services.screening import save_screening
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from core.databases.engine import get_db
-from core.databases.models import Patient, PatientScreening, User, UserRole
-from core.databases.schemas import PatientScreeningCreate
-from core.services.auth import current_user, require_roles
+router = APIRouter(tags=["screenings"])
+staff = (UserRole.lab_technician, UserRole.tb_programmer, UserRole.doctor)
+DB = Annotated[Session, Depends(get_db)]
+Actor = Annotated[User, Depends(current_user)]
 
-router = APIRouter(
-    prefix="/screenings",
-    tags=["screenings"],
-    dependencies=[Depends(current_user)],
-)
+
+class Verification(BaseModel):
+    corrections: PatientScreeningCreate | None = None
+    correction_notes: str | None = None
+
+
+@router.post("/screenings", response_model=PatientScreeningRead, status_code=201)
+def submit_tb_screening(patient_id: UUID, payload: PatientScreeningCreate, db: DB, user: Actor):
+    patient = get_accessible_patient(db, patient_id, user, staff_roles=staff)
+    row = save_screening(db, patient, user, payload)
+    db.commit()
+    return row
 
 
 @router.post(
-    "",
-    dependencies=[
-        Depends(
-            require_roles(
-                UserRole.lab_technician,
-                UserRole.tb_programmer,
-                UserRole.patient,
-            )
-        )
-    ],
+    "/screenings/{screening_id}/verification", response_model=PatientScreeningRead, status_code=201
 )
-def submit_tb_screening(
-    patient_id: UUID,
-    payload: PatientScreeningCreate,
-    db: Session = Depends(get_db),
-    user: User = Depends(
-        require_roles(
-            UserRole.lab_technician,
-            UserRole.tb_programmer,
-            UserRole.patient,
-        )
-    ),
-) -> dict:
-    patient = db.get(Patient, patient_id)
-    if patient is None or patient.deleted_at is not None:
-        raise HTTPException(status_code=404, detail="Patient not found")
-    if user.role in (
-        UserRole.lab_technician,
-        UserRole.tb_programmer,
-    ) and user.cluster_id is not None:
-        if patient.cluster_id != user.cluster_id:
-            raise HTTPException(status_code=404, detail="Patient not found")
-    if user.role == UserRole.patient and patient.user_id != user.id:
-        raise HTTPException(status_code=404, detail="Patient not found")
-    screening = PatientScreening(
-        patient_id=patient.id,
-        diabetes_mellitus=payload.diabetes_mellitus,
-        hiv_status=payload.hiv_status,
-        smoking=payload.smoking,
-        passive_smoking=payload.passive_smoking,
-        previous_tb_treatment=payload.previous_tb_treatment,
-        last_tb_medication_date=payload.last_tb_medication_date,
-        recent_complaints=payload.recent_complaints,
-        checked_by_id=user.id,
+def verify(
+    screening_id: UUID,
+    payload: Verification,
+    db: DB,
+    user: Annotated[User, Depends(require_roles(*staff))],
+):
+    source = db.get(PatientScreening, screening_id, with_for_update=True)
+    if not source:
+        raise HTTPException(404, "Screening not found")
+    patient = get_accessible_patient(db, source.patient_id, user, staff_roles=staff)
+    if source.verified_at or db.scalar(
+        select(PatientScreening.id).where(PatientScreening.source_id == source.id)
+    ):
+        raise HTTPException(409, "Already verified")
+    if payload.corrections and not (payload.correction_notes or "").strip():
+        raise HTTPException(422, "Correction notes required")
+    row = save_screening(
+        db,
+        patient,
+        user,
+        payload.corrections or PatientScreeningCreate(),
+        True,
+        source,
+        payload.correction_notes,
     )
-    db.add(screening)
     db.commit()
-    db.refresh(screening)
-    return {
-        "id": str(screening.id),
-        "patient_id": str(screening.patient_id),
-        "diabetes_mellitus": screening.diabetes_mellitus.value,
-        "hiv_status": screening.hiv_status.value,
-        "smoking": screening.smoking.value,
-        "passive_smoking": screening.passive_smoking.value,
-        "previous_tb_treatment": screening.previous_tb_treatment.value,
-        "last_tb_medication_date": (
-            screening.last_tb_medication_date.isoformat()
-            if screening.last_tb_medication_date
-            else None
-        ),
-        "recent_complaints": screening.recent_complaints,
-        "checked_at": screening.checked_at.isoformat(),
-    }
+    return row
 
 
-@router.get(
-    "/{patient_id}",
-    dependencies=[
-        Depends(
-            require_roles(
-                UserRole.lab_technician,
-                UserRole.patient,
-                UserRole.tb_programmer,
-                UserRole.doctor,
-            )
-        )
-    ],
-)
-def get_patient_screening(
+@router.get("/patients/{patient_id}/screenings", response_model=list[PatientScreeningRead])
+def history(
     patient_id: UUID,
-    db: Session = Depends(get_db),
-    user: User = Depends(
-        require_roles(
-            UserRole.lab_technician,
-            UserRole.patient,
-            UserRole.tb_programmer,
-            UserRole.doctor,
-        )
-    ),
-) -> dict:
-    patient = db.get(Patient, patient_id)
-    if patient is None or patient.deleted_at is not None:
-        raise HTTPException(status_code=404, detail="Patient not found")
-    if user.role in (
-        UserRole.lab_technician,
-        UserRole.tb_programmer,
-        UserRole.doctor,
-    ) and user.cluster_id is not None:
-        if patient.cluster_id != user.cluster_id:
-            raise HTTPException(status_code=404, detail="Patient not found")
-    if user.role == UserRole.patient and patient.user_id != user.id:
-        raise HTTPException(status_code=404, detail="Patient not found")
-    screening = db.scalars(
+    db: DB,
+    user: Actor,
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    get_accessible_patient(db, patient_id, user, staff_roles=staff)
+    return db.scalars(
         select(PatientScreening)
         .where(PatientScreening.patient_id == patient_id)
-        .order_by(PatientScreening.checked_at.desc())
-        .limit(1)
-    ).first()
-    if screening is None:
-        raise HTTPException(status_code=404, detail="Screening not found")
-    return {
-        "id": str(screening.id),
-        "patient_id": str(screening.patient_id),
-        "diabetes_mellitus": screening.diabetes_mellitus.value,
-        "hiv_status": screening.hiv_status.value,
-        "smoking": screening.smoking.value,
-        "passive_smoking": screening.passive_smoking.value,
-        "previous_tb_treatment": screening.previous_tb_treatment.value,
-        "last_tb_medication_date": (
-            screening.last_tb_medication_date.isoformat()
-            if screening.last_tb_medication_date
-            else None
-        ),
-        "recent_complaints": screening.recent_complaints,
-        "checked_at": screening.checked_at.isoformat(),
-    }
+        .order_by(
+            PatientScreening.version.desc(), PatientScreening.checked_at.desc(), PatientScreening.id
+        )
+        .limit(limit)
+        .offset(offset)
+    ).all()
+
+
+@router.get("/screenings/{patient_id}", response_model=PatientScreeningRead)
+def get_patient_screening(patient_id: UUID, db: DB, user: Actor):
+    rows = history(patient_id, db, user, 1, 0)
+    if not rows:
+        raise HTTPException(404, "Screening not found")
+    return rows[0]

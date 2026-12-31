@@ -1,14 +1,22 @@
 <script lang="ts">
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fade } from 'svelte/transition';
-	import { enhance } from '$app/forms';
+	import { useTaken } from '#lib/queries/mutations.ts';
 	import pill from '#lib/assets/patient/pill.svg';
 
-	type Props = { name: string; time: string; taken: boolean; companionTime: string | null };
+	type Props = {
+		name: string;
+		time: string;
+		status: string;
+		id: string;
+		date: string;
+		companionTime: string | null;
+	};
 
-	let { name, time, taken, companionTime }: Props = $props();
+	let { name, time, status, id, date, companionTime }: Props = $props();
 
-	let pending = $state(false);
+	const taken = $derived(status !== 'belum_dikonfirmasi');
+	const confirm = useTaken();
 
 	const duration = $derived(prefersReducedMotion.current ? 0 : 250);
 </script>
@@ -22,27 +30,27 @@
 </div>
 
 <form
-	method="POST"
-	action="?/taken"
 	class="px-4 pt-4 pb-1"
-	use:enhance={() => {
-		pending = true;
-		return async ({ update }) => {
-			await update();
-			pending = false;
-		};
+	onsubmit={(event) => {
+		event.preventDefault();
+		confirm.mutate({ schedule_id: id, confirmation_date: date, status: 'diminum' });
 	}}
 >
+	{#if confirm.isError}<p role="alert">
+			Konfirmasi gagal. Periksa waktu minum dan muat ulang jadwal.
+		</p>{/if}
 	<button
 		type="submit"
-		disabled={taken || pending}
+		disabled={taken || confirm.isPending}
 		class={[
 			'h-11 w-full cursor-pointer rounded-full text-sm font-bold disabled:cursor-default',
 			taken ? 'bg-[#f3f5f4] text-[#6b838d]' : 'shake bg-[#668efb] text-white'
 		]}
 	>
 		{#key taken}
-			<span in:fade={{ duration }}>{taken ? 'Obat Sudah Diminum' : 'Tandai Sudah Diminum'}</span>
+			<span in:fade={{ duration }}>
+				{status === 'diminum' ? 'Obat Sudah Diminum' : taken ? status : 'Tandai Sudah Diminum'}
+			</span>
 		{/key}
 	</button>
 	{#if companionTime}

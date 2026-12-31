@@ -12,6 +12,10 @@
 			? resolve('/app/pasien/profil')
 			: resolve('/app/pasien')
 	);
+	import { createQuery } from '@tanstack/svelte-query';
+	import { screening } from '#lib/queries/screening.ts';
+	import QueryState from '#lib/components/QueryState.svelte';
+	const query = createQuery(() => screening(data.user));
 </script>
 
 <svelte:head><title>Data Kesehatan Awal · Sigap-TB</title></svelte:head>
@@ -28,5 +32,11 @@
 		<h1 class="text-center text-xl font-semibold">Data Kesehatan Awal</h1>
 	</header>
 
-	<HealthForm data={data.form} saved={data.saved} byCompanion={data.byCompanion} />
+	{#if query.isError || !query.data}<QueryState {query} />{:else}
+		<HealthForm
+			patientId={query.data.id}
+			saved={query.data.saved}
+			byCompanion={query.data.byCompanion}
+		/>
+	{/if}
 </div>

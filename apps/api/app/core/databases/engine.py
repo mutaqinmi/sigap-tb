@@ -5,12 +5,13 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .config import get_database_url
 
-engine = create_engine(get_database_url(), pool_pre_ping=True)
+engine = create_engine(get_database_url(), pool_pre_ping=True, hide_parameters=True)
 SessionLocal = sessionmaker(
     bind=engine,
     autoflush=False,
     expire_on_commit=False,
 )
+
 
 def get_db() -> Generator[Session, None, None]:
     with SessionLocal() as session:

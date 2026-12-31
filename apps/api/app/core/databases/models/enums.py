@@ -77,6 +77,8 @@ class MycobacteriumTuberculosisIndication(str, Enum):
 
 
 class TestResultQuantity(str, Enum):
+    trace = "trace"
+    very_low = "sangat_rendah"
     low = "rendah"
     medium = "sedang"
     high = "tinggi"
@@ -89,6 +91,8 @@ class RifampicinResistance(str, Enum):
 
 
 class ReportStatus(str, Enum):
+    submitted = "submitted"
+    returned = "returned"
     draft = "draft"
     edited = "diedit"
     final = "final"

@@ -85,6 +85,9 @@ class DailySamplePlan(Base):
 
 class SampleBatch(Base):
     __tablename__ = "sample_batches"
+    version: Mapped[int] = mapped_column(server_default="1")
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
     __table_args__ = (
         Index("ix_sample_batches_cluster_status", "cluster_id", "status"),
         CheckConstraint("approved_at IS NULL OR approved_by_id IS NOT NULL", name="ck_sample_batches_approval"),

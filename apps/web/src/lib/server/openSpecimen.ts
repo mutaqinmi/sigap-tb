@@ -9,7 +9,9 @@ export function openSpecimen(specimen: SpecimenDetail): never {
 	redirect(
 		303,
 		resolve(
-			needsCheck(specimen.status) ? '/(app)/sampel/[code]/kelayakan' : '/(app)/sampel/[code]',
+			needsCheck(specimen.status)
+				? '/app/laboran/sampel/[code]/kelayakan'
+				: '/app/laboran/sampel/[code]',
 			{ code: specimen.code }
 		)
 	);

@@ -68,7 +68,7 @@
 					Tautan tidak berlaku atau sudah kedaluwarsa.
 				</p>
 				<a
-					href={resolve('/lupa-sandi')}
+					href={resolve('/auth/lupa-sandi')}
 					class="flex min-h-11 items-center justify-center text-sm font-semibold text-primary"
 				>
 					Ajukan reset lagi

@@ -1,7 +1,17 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, Text, Uuid, func, text
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    Index,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from .base import Base
@@ -15,7 +25,23 @@ from .enums import (
 
 class Complaint(Base):
     __tablename__ = "complaints"
-    __table_args__ = (Index("ix_complaints_patient_id", "patient_id"),)
+    reported_by_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", name="fk_complaint_reporter")
+    )
+    source: Mapped[str | None]
+    thread_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("agent_threads.id", name="fk_complaint_thread")
+    )
+    destination_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("clusters.id", name="fk_complaint_destination")
+    )
+    request_key: Mapped[str | None]
+    proposal: Mapped[str | None]
+
+    __table_args__ = (
+        Index("ix_complaints_patient_id", "patient_id"),
+        UniqueConstraint("reported_by_id", "request_key", name="uq_complaint_request"),
+    )
 
     id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")

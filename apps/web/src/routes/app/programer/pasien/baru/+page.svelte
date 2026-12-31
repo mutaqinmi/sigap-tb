@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { superForm } from 'sveltekit-superforms';
-	import { zod4 } from 'sveltekit-superforms/adapters';
+	import { goto } from '$app/navigation';
+	import { isAxiosError } from 'axios';
+	import { useRegister } from '#lib/queries/mutations.ts';
+	import { superForm, defaults, setError } from 'sveltekit-superforms';
+	import { zod4Client } from 'sveltekit-superforms/adapters';
 	import BottomBar from '#lib/components/BottomBar.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import DateField from '#lib/components/DateField.svelte';
@@ -24,22 +27,49 @@
 	let restored = $state(false);
 	let sent = false;
 
-	const initial = untrack(() => ({ ...data.form.data }));
+	const today = new Intl.DateTimeFormat('sv-SE', {
+		dateStyle: 'short',
+		timeZone: 'Asia/Jakarta'
+	}).format(Date.now());
+	const initialForm = defaults(
+		{ nik: '', name: '', birthDate: '', sex: '', email: '', phone: '' },
+		zod4Client(patientSchema)
+	);
+	const initial = { ...initialForm.data };
+	const register = useRegister();
 	const draftKey = untrack(() => `${data.user.username}:patient`);
 
-	const { form, errors, submitting, enhance } = superForm(
-		untrack(() => data.form),
-		{
-			validators: zod4(patientSchema),
-			resetForm: false,
-			onResult({ result }) {
-				if (result.type !== 'redirect') return;
+	const { form, errors, submitting, enhance } = superForm(initialForm, {
+		SPA: true,
+		validators: zod4Client(patientSchema),
+		resetForm: false,
+		async onUpdate({ form }) {
+			if (!form.valid) return;
+			const { nik, name, sex, birthDate, phone, email } = form.data;
+			if (birthDate > today) {
+				setError(form, 'birthDate', 'Tanggal lahir tidak boleh di masa depan.');
+				return;
+			}
+			try {
+				const id = await register.mutateAsync({
+					national_id: nik,
+					name,
+					gender: sex === 'Laki-laki' ? 'L' : 'P',
+					date_of_birth: birthDate,
+					phone_number: phone || null,
+					email: email || null
+				});
 				sent = true;
 				dropDraft(draftKey);
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- Only the query string follows the resolved route.
+				await goto(`${resolve('/app/programer/pasien/[code]', { code: id })}?baru=1`);
+			} catch (e) {
+				if (isAxiosError(e) && e.response?.status === 409)
+					setError(form, 'nik', 'Identitas sudah terdaftar.');
+				else setError(form, 'name', 'Pasien gagal didaftarkan. Periksa data pasien.');
 			}
 		}
-	);
-
+	});
 	const dirty = () =>
 		Object.entries($form).some(([name, value]) => value !== initial[name as keyof typeof initial]);
 
@@ -120,7 +150,7 @@
 						label="Tanggal Lahir"
 						name="birthDate"
 						type="date"
-						max={data.today}
+						max={today}
 						placeholder="DD / MM / YYYY"
 						error={$errors.birthDate}
 						bind:value={$form.birthDate}

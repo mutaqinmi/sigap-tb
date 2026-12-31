@@ -1,0 +1,19 @@
+import { api } from "#lib/api.ts";
+import type { PageLoad } from "./$types";
+
+type MockResponse = {
+	test: string;
+}
+
+export const load: PageLoad = async ({ parent }) => {
+	const { queryClient } = await parent();
+
+    await queryClient
+		.query({
+			queryKey: ['pasien'],
+			queryFn: async () => {
+				const res = await api.get<MockResponse>('/pasien');
+				return res.data;
+			}
+		});
+}

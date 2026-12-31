@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { ArrowRight, FileText, Lock, LogOut } from '@lucide/svelte';
-	import { enhance } from '$app/forms';
+	import { profileView } from '#lib/profile.ts';
+	import { useLogout } from '#lib/queries/session.ts';
 	import { resolve } from '$app/paths';
 	import avatar from '#lib/assets/patient/avatar.png';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	const profile = $derived(data.profile);
+	const profile = $derived(profileView(data.user));
+	const logout = useLogout();
 
 	const box = 'overflow-hidden rounded-lg border border-[#eaeaea] bg-[#f6f6f6]';
 	const row =
@@ -52,7 +54,7 @@
 				</a>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				{#if !data.companion}
-					<a href={resolve('/auth/lupa-sandi')} class={row}>
+					<a href={resolve('/auth/password')} class={row}>
 						<Lock size={20} />
 						<span class="flex-1">Ubah Kata Sandi</span>
 						<span class="flex size-[26px] items-center justify-center rounded-full bg-white">
@@ -62,8 +64,19 @@
 				{/if}
 			</nav>
 
-			<form method="POST" action="?/logout" class={box} use:enhance>
-				<button type="submit" class={[row, 'cursor-pointer text-[#d40000]']}>
+			<form
+				class={box}
+				onsubmit={(event) => {
+					event.preventDefault();
+					logout.mutate();
+				}}
+			>
+				{#if logout.isError}<p role="alert">Gagal keluar. Coba lagi.</p>{/if}
+				<button
+					disabled={logout.isPending}
+					type="submit"
+					class={[row, 'cursor-pointer text-[#d40000]']}
+				>
 					<LogOut size={20} /> Keluar Akun
 				</button>
 			</form>

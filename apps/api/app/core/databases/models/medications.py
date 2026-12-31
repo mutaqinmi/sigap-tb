@@ -29,6 +29,12 @@ from .enums import (
 
 class MedicationSchedule(Base):
     __tablename__ = "medication_schedules"
+    prescription_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("prescriptions.id", name="fk_schedule_rx"), index=True
+    )
+    prescription_version: Mapped[int | None]
+    version: Mapped[int] = mapped_column(server_default="1")
+
     __table_args__ = (
         CheckConstraint(
             "end_date IS NULL OR end_date >= start_date",
@@ -66,6 +72,10 @@ class MedicationSchedule(Base):
 
 class MedicationIntakeConfirmation(Base):
     __tablename__ = "medication_intake_confirmations"
+    confirmed_by_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", name="fk_confirmation_user")
+    )
+
     __table_args__ = (UniqueConstraint("schedule_id", "confirmation_date"),)
 
     id: Mapped[UUID] = mapped_column(
@@ -88,6 +98,8 @@ class MedicationIntakeConfirmation(Base):
 
 class MedicationScheduleChangeRequest(Base):
     __tablename__ = "medication_schedule_change_requests"
+    schedule_version: Mapped[int] = mapped_column(server_default="1")
+
     __table_args__ = (
         CheckConstraint(
             "new_time IS NOT NULL OR new_date IS NOT NULL",

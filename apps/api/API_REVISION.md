@@ -1,0 +1,70 @@
+# SIGAP-TB API revision
+
+## Inventory
+
+The supplied route map assumed 50 operations on 43 paths. FastAPI originally exposed 51 operations on 42 paths. The repository already had patient CRUD with soft deletion, QR-based specimen lookup, and scan and recollection under `/specimens`. It lacked the caregiver routes, PNG endpoint and registered root described in the baseline. The role dependencies were comparing an ORM user with a username. No API tests or tracked OpenAPI export were present.
+
+The generated [OpenAPI contract](openapi.json) now has 95 operations on 79 paths under `/api/v1`. It covers the 50 retained or revised operations and all 42 P0 additions. The exact method and path comparison also found three compatibility operations.
+
+- `POST /specimens/scan` and `POST /specimens/{specimen_id}/recollection` share the handlers under `/sample-intake`. Either a UUID or an existing label works for detail, eligibility and QR lookup.
+- `DELETE /patients/{patient_id}` remains a facility-scoped soft archive for programers.
+- Logout uses POST only. The web profile actions revoke the API cookie and clear local cookies. The web patient list reads paginated arrays and searches medical record numbers and public codes without exposing NIK.
+- The 12 P1 operations remain excluded. These cover refresh, specimen metadata edits and individual dispatch, batch detail, change-request inbox, complaint resolution, thread listing and message history, agent jobs, bulk read, reference data and health.
+
+## Deployment and verification
+
+Run from `apps/api` with the repository's Python 3.14 environment. Configure `DATABASE_URL` and `JWT_SECRET_KEY`. Use a disposable PostgreSQL database for tests. No model key is needed for contract generation or the test suite.
+
+```sh
+uv sync --frozen
+uv run alembic upgrade head
+uv run alembic check
+uv run python scripts/export_openapi.py
+API_TEST_DATABASE_URL="$DATABASE_URL" uv run python -m unittest discover -v
+```
+
+Only set the test variable when DATABASE_URL points to the dedicated test database. The integration tests use savepoints and roll back fixtures. Without the matching variable only the contract test runs. For deployment, review and back up the database before upgrading. Downgrades discard new tables and columns. Added PostgreSQL enum labels remain on downgrade to avoid rewriting existing values.
+
+| Revision | Change |
+| --- | --- |
+| d134ea0ab40b | Adds session versions, password flags, patient codes and contact fields. Creates the two missing tables expected by the current text guideline retriever. |
+| fc2a6fdb1c22 | Adds screening provenance, verification links, collection metadata, checklists and registration keys. |
+| ffbf1c20fe82 | Adds result and report state, attachments, treatments, prescriptions, sessions, visits, threads, complaint provenance and inbox events. |
+| ae84e120a813 | Adds optional facility methods, versions and expiry for batches, and orders existing screenings per patient. |
+
+The original migrations and the runtime text retriever disagree about guideline storage. Check for separately provisioned tables named `guideline_documents` or `guideline_chunks` before upgrading. An existing incompatible table requires reconciliation first. The independent vector ingestion script targets a different schema and was not migrated or run. The new tables start empty.
+
+## Client changes and decisions
+
+- Use the HttpOnly `access_token` cookie. Configure `CORS_ORIGINS` as a comma-separated allowlist. Secure cookies default on. Authentication and issuance throttles are per process. Shared throttling needs deployment support. Password changes invalidate all sessions and require login again. A temporary login can access profile, change password and log out. A dedicated web password-change screen was outside this API revision.
+- Admin manages accounts for patients, caregivers and lab staff. No implicit delegated account management or clinical access. Programers and doctors manage patient identity and appointments. Only doctors prescribe, change treatment or sign a report. Caregiver assignment assumes consent has been obtained separately. Linked access is checked on each request.
+- Registration requires an `Idempotency-Key` and exactly one of `screening` and `screening_id`. New input from the registering lab is recorded as staff verified. A referenced screening must already be verified for that patient. Existing patients use only `patient_id`. The legacy categories adapter supports shared collection fields. Repeated keys return 409. Each specimen keeps its own collection time in Asia/Jakarta. Legacy screenings have unknown provenance until verified.
+- Scan performs lookup only. Receipt requires a local collection or a dispatched batch. Testing consumes one daily quota slot at start in Asia/Jakarta, with the existing default of 30. Plans and batches do not reserve a second slot. Batch expiry is the earliest storage deadline. The examining cluster remains the lab authorization boundary. Facility methods are nullable until configured. No transport capacity or separate origin-to-destination delegation model exists. The existing storage durations and new workflow assumptions require local SOP review. QR and display codes currently share the existing non-identifying category label.
+- The microscopy mapping uses BTA. Technical failures use the existing invalid result plus a technical outcome. A retry must reference the prior failed attempt. A valid recorded attempt completes the specimen without changing clinical diagnosis. One report per specimen remains. Report drafts use deterministic method and result text with a source snapshot. Human edits are separate. Corrections supply a complete nested result and version and invalidate any draft for revision. Submit and review require expected versions. Approval retains the stored `final` status. Final amendments are not implemented. PDFs are privately stored in PostgreSQL with a 10 MiB limit and parser validation. No malware scanner is integrated.
+- Treatment initiation records a clinician-supplied decision reference. Populate the medication catalog with approved entries before prescribing. Times are distinct daily local times, with up to 12 per day and a maximum 730-day start-to-end interval for bounded generation. Each generated schedule ID represents one occurrence. Older recurring schedules still use schedule ID plus date. Changes preserve historical occurrences and retire future rows. Prescription changes require a full revised regimen. No automated dosing, interaction rules or confirmation correction workflow was introduced.
+- Create agent threads server-side. Real complaint chat requires an idempotency key. Manual complaint submission accepts one. Both routes queue staff review and deliver generic inbox events. Complaint simulation creates no clinical records. The service provides a fixed emergency instruction. Automated triage, evidence generation and urgent classification await validated rules. Staff guideline chat retains LangGraph and limits approvals to read-only local guideline lookup. Shell execution was removed. Thread ownership and pending actions are persisted, while LangGraph checkpoints remain process-local. A restart or worker change can lose conversational state. Tests mock external model calls.
+- Notifications cover complaint intake, visit booking and final report publication. External delivery, comprehensive event fanout, a uniform page envelope and a request-ID error envelope remain outstanding. Existing arrays and FastAPI validation responses are retained with sensitive inputs removed. Role dashboards use receipts for lab activity because scan is read-only.
+
+## Checks performed
+
+All 12 API tests passed against isolated PostgreSQL. Upgrade, downgrade and re-upgrade of the new revisions and Alembic metadata comparison passed. Separate two-connection tests for a single remaining clinic slot and a single remaining testing slot each admitted one request and rejected the other with 409. No production database or external model was used.
+
+The web check passed and all 12 Vitest tests passed. The server tests cover concurrent session isolation, excluding old tokens on login and rejecting invalid patient paths. QR parsing accepts both printed codes and legacy prefixed labels.
+
+## Web integration
+
+Run `bun run api:generate` in `apps/web` after exporting the FastAPI schema. The generated declarations in `src/lib/api.generated.d.ts` provide compile-time types. They do not validate HTTP responses at runtime.
+
+The browser uses TanStack Svelte Query and Axios with `withCredentials` on the same origin. Query keys include the current account ID and any record identifiers. The programer dashboard preloads its query on client navigation. The pages subscribe to query results and show a loading state during the initial browser fetch. Successful mutations invalidate related queries. Login, logout and password changes clear cached data and notify other tabs to reload.
+
+SvelteKit keeps the session guard and a limited set of API proxy routes on the server. Login relays the API's HttpOnly cookie. The guard and proxy forward only the current request's `access_token` to the private `API_URL`, which is `http://api:8000` in Compose. The server accepts an optional trailing `/api/v1` in this setting. Use HTTPS in deployment. For local HTTP testing only, set `COOKIE_SECURE=false` on the API. Configure the adapter's public origin correctly behind a reverse proxy so the login origin check succeeds. The API's IP throttle sees the web server address for proxied logins.
+
+The web app supports programer, pasien and laboran. Other roles have no web dashboard. The API adds nullable `facility_name` to the session response and facility-scoped `today_appointments` to staff dashboards, using Jakarta time. Profile, password change, notifications and dashboards use live data. Patient lists keep NIK out of the response and use UUIDs for detail links. Staff can register patients, view final reports and validate complaints. Patient schedules, reminders, confirmations and screening submissions use the API. The existing screening form accepts one symptom and records unasked risk questions as unknown. The API supports richer histories and multiple symptoms. List screens currently fetch pages for local filtering, which can be costly for large facilities.
+
+Lab scans are read-only until explicit receipt. Staff can list and create clinic sessions using Jakarta time. The web app checks overlaps before submitting. Concurrent writes may still overlap because FastAPI does not enforce this constraint. Visit change requests remain simulated because the available review endpoint targets medication schedules. Account administration, prescribing, lab registration, testing and report authoring still have demo screens or require separate roles. Do not enter real records into simulations. Account recovery requires an administrator. The demo reset flow is development-only. Camera hardware and a complete clinical workflow were not tested.
+
+HTTP checks against the Bun production build and FastAPI used synthetic users and isolated PostgreSQL. Each supported role received an HttpOnly cookie, loaded its dashboard, profile and inbox, and cleared the cookie on logout. A patient requesting the programer dashboard was redirected to the patient dashboard. Patient registration and screening submission each returned 201 from FastAPI. The test used local HTTP with secure cookies disabled for that API process only.
+
+Headless Chromium checks against FastAPI covered login, dashboards, inbox and logout for all three web roles, patient registration, screening submission and refresh, and the error for an unknown specimen code.
+
+A separate Chromium run against a local API fixture verified clinic session creation, Jakarta time conversion, calendar refresh, overlap rejection and sign-out across two tabs. Docker was unavailable for that run.

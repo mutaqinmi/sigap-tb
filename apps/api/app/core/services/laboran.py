@@ -1,28 +1,33 @@
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 from uuid import UUID
-
-from fastapi import HTTPException
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from core.agent.retriever import search_guidelines
 from core.databases.models import (
-    AuditLog,
+    Cluster,
     DailyPlanStatus,
     DailySamplePlan,
     LabDailyQuota,
-    ReportStatus,
     RecollectionStatus,
+    ReportStatus,
     SampleBatch,
     SampleBatchItem,
     SampleBatchStatus,
     Specimen,
     SpecimenRecollectionRequest,
     SpecimenStatus,
+    SpecimenTestMethod,
+    TestMethod,
     TestReport,
     TestResult,
+    TestResultStatus,
     User,
+    UserRole,
 )
+from core.services.events import audit
+from core.services.specimens import WIB
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 
 def require_facility(user: User) -> UUID:
@@ -44,22 +49,6 @@ def scan_specimen(db: Session, qr_code: str, user: User) -> Specimen:
     if specimen.examining_cluster_id != cluster_id:
         raise HTTPException(status_code=404, detail="Specimen not found")
 
-    old_status = specimen.status.value
-    specimen.status = SpecimenStatus.received
-    specimen.lab_received_at = datetime.now(timezone.utc)
-    specimen.received_by_id = user.id
-    db.add(
-        AuditLog(
-            user_id=user.id,
-            action="specimen_scanned",
-            table_name="specimens",
-            record_id=str(specimen.id),
-            old_data={"status": old_status},
-            new_data={"status": specimen.status.value},
-        )
-    )
-    db.commit()
-    db.refresh(specimen)
     return specimen
 
 
@@ -70,7 +59,7 @@ def request_recollection(
     user: User,
 ) -> SpecimenRecollectionRequest:
     cluster_id = require_facility(user)
-    specimen = db.get(Specimen, specimen_id)
+    specimen = db.get(Specimen, specimen_id, with_for_update=True)
     if specimen is None or specimen.deleted_at is not None:
         raise HTTPException(status_code=404, detail="Specimen not found")
     if specimen.examining_cluster_id != cluster_id:
@@ -84,7 +73,9 @@ def request_recollection(
     )
     if not request.reason:
         raise HTTPException(status_code=422, detail="Recollection reason is required")
-    specimen.status = SpecimenStatus.ineligible
+    if specimen.status != SpecimenStatus.ineligible:
+        raise HTTPException(409, "Rejection required")
+    audit(db, user, specimen, "recollection_requested")
     db.add(request)
     db.commit()
     db.refresh(request)
@@ -97,6 +88,7 @@ def get_or_create_quota(
     quota_date: date,
     daily_limit: int = 30,
 ) -> LabDailyQuota:
+    db.get(Cluster, cluster_id, with_for_update=True)
     quota = db.scalars(
         select(LabDailyQuota).where(
             LabDailyQuota.cluster_id == cluster_id,
@@ -111,8 +103,7 @@ def get_or_create_quota(
             used_count=0,
         )
         db.add(quota)
-        db.commit()
-        db.refresh(quota)
+        db.flush()
     return quota
 
 
@@ -130,15 +121,17 @@ def generate_daily_plan(
             .where(
                 Specimen.examining_cluster_id == cluster_id,
                 Specimen.deleted_at.is_(None),
-                Specimen.status.in_(
-                    [SpecimenStatus.received, SpecimenStatus.eligible]
-                ),
+                Specimen.status.in_([SpecimenStatus.received, SpecimenStatus.eligible]),
             )
             .order_by(
                 Specimen.storage_deadline_at.asc().nulls_last(),
                 Specimen.collected_at.asc(),
             )
-            .limit(quota.daily_limit)
+            .where(
+                Specimen.storage_deadline_at
+                > max(datetime.now(WIB), datetime.combine(quota_date, time.min, WIB))
+            )
+            .limit(max(0, quota.daily_limit - quota.used_count))
         )
     )
     plan = db.scalars(
@@ -156,6 +149,8 @@ def generate_daily_plan(
         )
         db.add(plan)
 
+    if plan.status == DailyPlanStatus.finalized:
+        raise HTTPException(409, "Plan finalized")
     plan.priority_specimen_ids = [str(specimen.id) for specimen in specimens]
     plan.rationale = (
         "Prioritas diurutkan berdasarkan batas simpan terdekat, "
@@ -173,7 +168,7 @@ def propose_batch(
     user: User,
 ) -> SampleBatch:
     cluster_id = require_facility(user)
-    if not specimen_ids:
+    if not specimen_ids or len(set(specimen_ids)) != len(specimen_ids):
         raise HTTPException(status_code=422, detail="At least one specimen is required")
 
     batch = SampleBatch(
@@ -185,14 +180,36 @@ def propose_batch(
     db.add(batch)
     db.flush()
 
+    db.scalars(
+        select(Specimen)
+        .where(Specimen.id.in_(specimen_ids))
+        .order_by(Specimen.id)
+        .with_for_update()
+    ).all()
     for position, specimen_id in enumerate(specimen_ids, 1):
-        specimen = db.get(Specimen, specimen_id)
+        specimen = db.get(Specimen, specimen_id, with_for_update=True)
         if (
             specimen is None
             or specimen.deleted_at is not None
             or specimen.examining_cluster_id != cluster_id
         ):
             raise HTTPException(status_code=404, detail=f"Specimen {specimen_id} not found")
+        if (
+            specimen.status != SpecimenStatus.collected
+            or not specimen.storage_deadline_at
+            or specimen.storage_deadline_at <= datetime.now(timezone.utc)
+            or db.scalar(
+                select(SampleBatchItem.id)
+                .join(SampleBatch)
+                .where(
+                    SampleBatchItem.specimen_id == specimen_id,
+                    SampleBatch.status != SampleBatchStatus.cancelled,
+                )
+            )
+        ):
+            raise HTTPException(409, "Specimen unavailable")
+        if batch.expires_at is None or specimen.storage_deadline_at < batch.expires_at:
+            batch.expires_at = specimen.storage_deadline_at
         db.add(
             SampleBatchItem(
                 batch_id=batch.id,
@@ -213,7 +230,7 @@ def approve_batch(
     user: User,
 ) -> SampleBatch:
     cluster_id = require_facility(user)
-    batch = db.get(SampleBatch, batch_id)
+    batch = db.get(SampleBatch, batch_id, with_for_update=True)
     if batch is None or batch.cluster_id != cluster_id:
         raise HTTPException(status_code=404, detail="Sample batch not found")
     if batch.status != SampleBatchStatus.proposed:
@@ -221,38 +238,81 @@ def approve_batch(
 
     now = datetime.now(timezone.utc)
     if approved:
+        batch_members(db, batch)
         batch.status = SampleBatchStatus.approved
         batch.approved_by_id = user.id
         batch.approved_at = now
     else:
         batch.status = SampleBatchStatus.cancelled
+    batch.version += 1
+    audit(db, user, batch, "batch_reviewed", approved=approved)
     batch.notes = notes or batch.notes
     db.commit()
     db.refresh(batch)
     return batch
 
 
+def batch_members(db, batch):
+    members = db.scalars(
+        select(Specimen)
+        .join(SampleBatchItem)
+        .where(SampleBatchItem.batch_id == batch.id)
+        .order_by(Specimen.id)
+        .with_for_update()
+    ).all()
+    if not members or any(
+        s.deleted_at
+        or s.examining_cluster_id != batch.cluster_id
+        or s.status != SpecimenStatus.collected
+        or not s.storage_deadline_at
+        or s.storage_deadline_at <= datetime.now(timezone.utc)
+        for s in members
+    ):
+        raise HTTPException(409, "Batch no longer available")
+    return members
+
+
 def dispatch_batch(db: Session, batch_id: UUID, user: User) -> SampleBatch:
     cluster_id = require_facility(user)
-    batch = db.get(SampleBatch, batch_id)
+    batch = db.get(SampleBatch, batch_id, with_for_update=True)
     if batch is None or batch.cluster_id != cluster_id:
         raise HTTPException(status_code=404, detail="Sample batch not found")
+    if batch.status == SampleBatchStatus.dispatched:
+        return batch
     if batch.status != SampleBatchStatus.approved:
         raise HTTPException(status_code=409, detail="Batch must be approved before dispatch")
 
     batch.status = SampleBatchStatus.dispatched
+    batch.version += 1
+    audit(db, user, batch, "batch_dispatched")
     batch.dispatched_at = datetime.now(timezone.utc)
-    items = db.scalars(
-        select(SampleBatchItem).where(SampleBatchItem.batch_id == batch.id)
-    ).all()
-    for item in items:
-        specimen = db.get(Specimen, item.specimen_id)
-        if specimen is not None:
-            specimen.status = SpecimenStatus.in_transit
-
+    for specimen in batch_members(db, batch):
+        specimen.status = SpecimenStatus.in_transit
+        audit(
+            db, user, specimen, "dispatched", batch_id=str(batch.id), status=specimen.status.value
+        )
     db.commit()
     db.refresh(batch)
     return batch
+
+
+def validate_result(db, specimen, data):
+    methods = {
+        SpecimenTestMethod.tcm: TestMethod.tcm,
+        SpecimenTestMethod.mikroskopis: TestMethod.bta,
+    }
+    if methods.get(specimen.test_method) != data.method:
+        raise HTTPException(422, "Method mismatch")
+    if data.reviewer_id:
+        reviewer = db.get(User, data.reviewer_id)
+        if (
+            not reviewer
+            or reviewer.role != UserRole.doctor
+            or reviewer.cluster_id != specimen.examining_cluster_id
+            or not reviewer.is_active
+            or reviewer.deleted_at
+        ):
+            raise HTTPException(422, "Invalid reviewer")
 
 
 def enter_test_result(
@@ -261,31 +321,34 @@ def enter_test_result(
     user: User,
 ) -> TestResult:
     cluster_id = require_facility(user)
-    specimen = db.get(Specimen, result_data.specimen_id)
+    specimen = db.get(Specimen, result_data.specimen_id, with_for_update=True)
     if (
         specimen is None
         or specimen.deleted_at is not None
         or specimen.examining_cluster_id != cluster_id
     ):
         raise HTTPException(status_code=404, detail="Specimen not found")
-    if specimen.status not in {SpecimenStatus.eligible, SpecimenStatus.in_transit, SpecimenStatus.received}:
-        raise HTTPException(status_code=409, detail="Specimen is not eligible for testing")
-
+    if specimen.status != SpecimenStatus.tested:
+        raise HTTPException(409, "Start testing first")
+    validate_result(db, specimen, result_data)
+    previous = db.scalar(
+        select(TestResult)
+        .where(TestResult.specimen_id == specimen.id)
+        .order_by(TestResult.tested_at.desc(), TestResult.id)
+    )
+    if result_data.previous_attempt_id != (previous.id if previous else None) or (
+        previous and previous.result != TestResultStatus.invalid
+    ):
+        raise HTTPException(409, "Invalid attempt reference")
     result = TestResult(
-        specimen_id=specimen.id,
+        tested_at=datetime.now(timezone.utc),
+        **result_data.model_dump(),
         patient_id=specimen.patient_id,
-        exam_date=result_data.exam_date,
-        exam_time=result_data.exam_time,
-        method=result_data.method,
-        mycobacterium_tuberculosis_indication=result_data.mycobacterium_tuberculosis_indication,
-        quantity=result_data.quantity,
-        rifampicin_resistance=result_data.rifampicin_resistance,
-        result=result_data.result,
-        value=result_data.value,
-        notes=result_data.notes,
         entered_by_id=user.id,
     )
-    specimen.status = SpecimenStatus.tested
+    if result.result != TestResultStatus.invalid:
+        specimen.status = SpecimenStatus.completed
+    audit(db, user, specimen, "result_recorded", status=specimen.status.value)
     db.add(result)
     db.commit()
     db.refresh(result)
@@ -297,7 +360,7 @@ def create_report_draft(
     test_result_id: UUID,
     user: User,
 ) -> TestReport:
-    result = db.get(TestResult, test_result_id)
+    result = db.get(TestResult, test_result_id, with_for_update=True)
     if result is None:
         raise HTTPException(status_code=404, detail="Test result not found")
     specimen = db.get(Specimen, result.specimen_id)
@@ -309,9 +372,7 @@ def create_report_draft(
     ):
         raise HTTPException(status_code=404, detail="Test result not found")
 
-    report = db.scalars(
-        select(TestReport).where(TestReport.specimen_id == specimen.id)
-    ).first()
+    report = db.scalars(select(TestReport).where(TestReport.specimen_id == specimen.id)).first()
     if report is not None:
         raise HTTPException(
             status_code=409,
@@ -321,12 +382,12 @@ def create_report_draft(
     report = TestReport(
         specimen_id=specimen.id,
         source_test_result_id=result.id,
+        source_version=result.version,
+        ai_draft=f"{result.method.value}: {result.result.value}",
         patient_id=result.patient_id,
         exam_date=result.exam_date,
         exam_time=result.exam_time,
-        mycobacterium_tuberculosis_indication=(
-            result.mycobacterium_tuberculosis_indication
-        ),
+        mycobacterium_tuberculosis_indication=(result.mycobacterium_tuberculosis_indication),
         quantity=result.quantity,
         rifampicin_resistance=result.rifampicin_resistance,
         method=result.method,
@@ -337,73 +398,89 @@ def create_report_draft(
         tested_at=result.tested_at,
         status=ReportStatus.draft,
     )
+    if result.result == TestResultStatus.invalid:
+        raise HTTPException(409, "Valid attempt required")
     db.add(report)
     db.commit()
     db.refresh(report)
     return report
 
 
-def update_report_draft(
-    db: Session,
-    report_id: UUID,
-    ai_draft: str,
-    user: User,
-) -> TestReport:
-    report = db.get(TestReport, report_id)
-    if report is None:
-        raise HTTPException(status_code=404, detail="Report not found")
-    if report.status == ReportStatus.final:
-        raise HTTPException(
-            status_code=409,
-            detail="A finalized report cannot be edited as a draft",
-        )
-    specimen = db.get(Specimen, report.specimen_id)
+def scoped_report(db, report_id, user, lock=True):
+    report = db.get(TestReport, report_id, with_for_update=lock)
+    specimen = db.get(Specimen, report.specimen_id) if report else None
     if (
-        specimen is None
-        or specimen.deleted_at is not None
+        not specimen
+        or specimen.deleted_at
         or specimen.examining_cluster_id != require_facility(user)
     ):
-        raise HTTPException(status_code=404, detail="Report not found")
-    if not ai_draft.strip():
-        raise HTTPException(status_code=422, detail="Draft content is required")
-
-    report.ai_draft = ai_draft.strip()
-    report.status = ReportStatus.edited
-    report.edited_by_id = user.id
-    db.commit()
-    db.refresh(report)
+        raise HTTPException(404, "Report not found")
     return report
 
 
-def approve_report(
-    db: Session,
-    report_id: UUID,
-    final_content: str,
-    user: User,
-) -> TestReport:
-    report = db.get(TestReport, report_id)
-    if report is None:
-        raise HTTPException(status_code=404, detail="Report not found")
-    specimen = db.get(Specimen, report.specimen_id)
-    cluster_id = require_facility(user)
-    if specimen is None or specimen.examining_cluster_id != cluster_id:
-        raise HTTPException(status_code=404, detail="Report not found")
-    if not final_content.strip():
-        raise HTTPException(status_code=422, detail="Final report content is required")
+def transition(db, report_id, user, payload, action):
+    report = scoped_report(db, report_id, user)
+    if report.version != payload.expected_version or report.status == ReportStatus.final:
+        raise HTTPException(409, "Stale or final report")
+    now = datetime.now(timezone.utc)
+    if action == "edit":
+        if report.status == ReportStatus.submitted:
+            raise HTTPException(409, "Under review")
+        if not payload.ai_draft.strip():
+            raise HTTPException(422, "Content required")
+        report.edited_content = payload.ai_draft.strip()
+        report.edited_by_id = user.id
+        report.status = ReportStatus.draft
+    elif action == "submit":
+        if report.status not in (ReportStatus.draft, ReportStatus.edited) or not (
+            report.edited_content or report.ai_draft
+        ):
+            raise HTTPException(409, "Completed draft required")
+        report.submitted_by_id = user.id
+        report.submitted_at = now
+        report.status = ReportStatus.submitted
+    else:
+        if report.status != ReportStatus.submitted:
+            raise HTTPException(409, "Submission required")
+        result = (
+            db.get(TestResult, report.source_test_result_id)
+            if report.source_test_result_id
+            else None
+        )
+        if report.submitted_by_id == user.id or (
+            result and result.reviewer_id not in (None, user.id)
+        ):
+            raise HTTPException(403, "Unauthorized reviewer")
+        if payload.decision == "approve":
+            if not (payload.final_content or "").strip():
+                raise HTTPException(422, "Final content required")
+            report.status = ReportStatus.final
+            report.approved_by_id = user.id
+            report.approved_at = now
+            report.final_content = payload.final_content.strip()
+            from core.databases.models import Patient
+            from core.databases.models.workflows import Notification
 
-    report.status = ReportStatus.final
-    report.final_content = final_content.strip()
-    report.approved_by_id = user.id
-    report.approved_at = datetime.now(timezone.utc)
-    report.edited_by_id = user.id
-    specimen.status = SpecimenStatus.completed
+            patient = db.get(Patient, report.patient_id) if report.patient_id else None
+            if patient and patient.user_id and not patient.deleted_at:
+                db.add(
+                    Notification(
+                        recipient_id=patient.user_id, event="report_final", subject_id=report.id
+                    )
+                )
+        else:
+            if not (payload.reason or "").strip():
+                raise HTTPException(422, "Return reason required")
+            report.status = ReportStatus.returned
+            report.returned_reason = payload.reason
+    report.version += 1
+    audit(db, user, report, action, status=report.status.value, version=report.version)
     db.commit()
-    db.refresh(report)
     return report
 
 
 def query_guidelines(db: Session, question: str) -> dict:
-    results = search_guidelines(db, question, top_k=5)
+    results = search_guidelines(question, db=db, top_k=5)
     if not results:
         return {
             "answer": "Informasi tidak ditemukan dalam pedoman yang tersimpan.",
@@ -423,12 +500,14 @@ def query_guidelines(db: Session, question: str) -> dict:
         source = {"source": result["source"], "file": result["file"]}
         if source not in sources:
             sources.append(source)
-        chunks.append({
-            "section_title": None,
-            "citation": citation,
-            "content": result["content"],
-            "score": result["score"],
-        })
+        chunks.append(
+            {
+                "section_title": None,
+                "citation": citation,
+                "content": result["content"],
+                "score": result["score"],
+            }
+        )
 
     return {
         "answer": "Informasi yang relevan ditemukan pada pedoman berikut.",

@@ -1,19 +1,18 @@
 <script lang="ts">
 	import { ArrowLeft, Upload } from '@lucide/svelte';
-	import { onMount, tick } from 'svelte';
+	import { onMount } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { slide } from 'svelte/transition';
-	import { enhance } from '$app/forms';
+	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { parseSpecimenQr } from '#lib/qr.ts';
 
 	let video: HTMLVideoElement;
 	let box: HTMLDivElement;
 	let photoInput: HTMLInputElement;
-	let sender: HTMLFormElement;
+
 	let scanner: import('qr-scanner').default | undefined;
 
-	let code = $state('');
 	let live = $state(false);
 	let busy = false;
 	let message = $state('');
@@ -73,9 +72,11 @@
 		}
 		busy = true;
 		message = '';
-		code = found;
-		await tick();
-		sender.requestSubmit();
+		try {
+			await goto(resolve('/app/laboran/pindai/[code]', { code: found }));
+		} finally {
+			busy = false;
+		}
 	}
 
 	async function readPhoto() {
@@ -151,20 +152,6 @@
 		/>
 	</div>
 </div>
-
-<form
-	bind:this={sender}
-	method="POST"
-	use:enhance={() =>
-		async ({ result, update }) => {
-			if (result.type === 'redirect') return update();
-			message = 'Sampel tidak ditemukan.';
-			// Waits a moment so the same QR is not sent again right away
-			setTimeout(() => (busy = false), 2000);
-		}}
->
-	<input type="hidden" name="code" value={code} />
-</form>
 
 <style>
 	.scan-line {

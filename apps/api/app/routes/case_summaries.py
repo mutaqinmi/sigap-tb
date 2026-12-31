@@ -1,13 +1,10 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
+from core.databases import responses
 from core.databases.engine import get_db
 from core.databases.models import (
-    AIType,
     AiLog,
+    AIType,
     Complaint,
     MedicationSchedule,
     Patient,
@@ -18,6 +15,9 @@ from core.databases.models import (
     UserRole,
 )
 from core.services.auth import current_user, require_roles
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 router = APIRouter(
     prefix="/case-summaries",
@@ -36,6 +36,8 @@ router = APIRouter(
             )
         )
     ],
+    response_model=responses.CaseSummary,
+    response_model_exclude_unset=True,
 )
 def summarize_patient_case(
     patient_id: UUID,
@@ -92,33 +94,25 @@ def summarize_patient_case(
         )
     medication_summary = (
         ", ".join(
-            f"{schedule.medication_name} {schedule.dose or ''}".strip()
-            for schedule in schedules
+            f"{schedule.medication_name} {schedule.dose or ''}".strip() for schedule in schedules
         )
         if schedules
         else "Tidak ada jadwal obat aktif."
     )
     complaint_summary = (
         ", ".join(
-            f"{complaint.content[:120]} ({complaint.status.value})"
-            for complaint in complaints
+            f"{complaint.content[:120]} ({complaint.status.value})" for complaint in complaints
         )
         if complaints
         else "Tidak ada keluhan tercatat."
     )
     laboratory_summary = (
-        ", ".join(
-            f"{result.method.value}: {result.result.value}"
-            for result in test_results
-        )
+        ", ".join(f"{result.method.value}: {result.result.value}" for result in test_results)
         if test_results
         else "Belum ada hasil uji."
     )
     report_summary = (
-        ", ".join(
-            f"{report.status.value}"
-            for report in reports
-        )
+        ", ".join(f"{report.status.value}" for report in reports)
         if reports
         else "Belum ada laporan pemeriksaan."
     )

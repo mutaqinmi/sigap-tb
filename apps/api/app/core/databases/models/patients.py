@@ -2,6 +2,7 @@ from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import (
+    JSON,
     Date,
     DateTime,
     ForeignKey,
@@ -20,6 +21,12 @@ from .enums import Gender, ScreeningAnswer, _enum
 
 class Patient(Base):
     __tablename__ = "patients"
+    email: Mapped[str | None] = mapped_column(String(150))
+    code: Mapped[str] = mapped_column(
+        String(36), unique=True, server_default=text("gen_random_uuid()::text")
+    )
+    clinical_status: Mapped[str | None]
+
     __table_args__ = (
         Index("ix_patients_cluster_id", "cluster_id"),
         Index("ix_patients_name", "name"),
@@ -38,9 +45,7 @@ class Patient(Base):
     national_id: Mapped[str | None] = mapped_column(String(255), unique=True)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
     date_of_birth: Mapped[date | None] = mapped_column(Date)
-    gender: Mapped[Gender | None] = mapped_column(
-        _enum(Gender, "gender")
-    )
+    gender: Mapped[Gender | None] = mapped_column(_enum(Gender, "gender"))
     address: Mapped[str | None] = mapped_column(Text)
     phone_number: Mapped[str | None] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(
@@ -57,9 +62,7 @@ class Patient(Base):
 
 class PatientCaregiver(Base):
     __tablename__ = "patient_caregivers"
-    __table_args__ = (
-        Index("ix_patient_caregivers_caregiver_user_id", "caregiver_user_id"),
-    )
+    __table_args__ = (Index("ix_patient_caregivers_caregiver_user_id", "caregiver_user_id"),)
 
     patient_id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True),
@@ -81,6 +84,22 @@ class PatientCaregiver(Base):
 
 class PatientScreening(Base):
     __tablename__ = "patient_screenings"
+    version: Mapped[int] = mapped_column(server_default="1")
+    source_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("patient_screenings.id", name="fk_screening_source"), unique=True
+    )
+    reported_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", name="fk_screening_reporter")
+    )
+    reported_role: Mapped[str | None]
+    reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    correction_notes: Mapped[str | None]
+    previous_treatment_status: Mapped[str | None]
+    last_treatment_period: Mapped[str | None]
+    symptoms: Mapped[list[str] | None] = mapped_column(JSON)
+    other_symptom: Mapped[str | None]
+
     __table_args__ = (
         Index("ix_patient_screenings_patient_id", "patient_id"),
         Index("ix_patient_screenings_checked_at", "checked_at"),
@@ -128,3 +147,9 @@ class PatientScreening(Base):
         nullable=False,
         server_default=func.now(),
     )
+
+
+class RegistrationKey(Base):
+    __tablename__ = "registration_keys"
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    key: Mapped[str] = mapped_column(String(128), primary_key=True)

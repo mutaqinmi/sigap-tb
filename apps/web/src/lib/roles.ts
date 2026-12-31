@@ -7,11 +7,4 @@ export const ROLE_LABELS: Record<Role, string> = {
 	programer: 'Programer'
 };
 
-export type SessionUser = {
-	id: string;
-    role: Role;
-    username: string;
-    email: string;
-    full_name: string;
-    last_login: Date;
-};
+export type SessionUser = import('./api.ts').Schema['UserResponse'] & { role: Role };

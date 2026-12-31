@@ -2,6 +2,7 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -21,14 +22,13 @@ from .enums import ClusterType, UserRole, _enum
 
 class Cluster(Base):
     __tablename__ = "clusters"
+    supported_methods: Mapped[list[str] | None] = mapped_column(JSON)
 
     id: Mapped[UUID] = mapped_column(
         Uuid(as_uuid=True), primary_key=True, server_default=text("gen_random_uuid()")
     )
     name: Mapped[str] = mapped_column(String(150), nullable=False)
-    type: Mapped[ClusterType] = mapped_column(
-        _enum(ClusterType, "cluster_type"), nullable=False
-    )
+    type: Mapped[ClusterType] = mapped_column(_enum(ClusterType, "cluster_type"), nullable=False)
     address: Mapped[str | None] = mapped_column(Text)
     phone_number: Mapped[str | None] = mapped_column(String(20))
     created_at: Mapped[datetime] = mapped_column(
@@ -44,6 +44,10 @@ class Cluster(Base):
 
 class User(Base):
     __tablename__ = "users"
+    phone_number: Mapped[str | None] = mapped_column(String(20))
+    session_version: Mapped[int] = mapped_column(server_default="0")
+    must_change_password: Mapped[bool] = mapped_column(server_default=text("false"))
+
     __table_args__ = (
         CheckConstraint(
             "role IN ('admin', 'pasien') OR cluster_id IS NOT NULL",
@@ -64,9 +68,7 @@ class User(Base):
     email: Mapped[str | None] = mapped_column(String(150), unique=True)
     full_name: Mapped[str] = mapped_column(String(150), nullable=False)
     hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
-    is_active: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default=text("TRUE")
-    )
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
     is_caregiver: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("FALSE")
     )

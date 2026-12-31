@@ -1,13 +1,10 @@
+from datetime import datetime, timezone
 from uuid import UUID
 
-from datetime import datetime, timezone
-
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
+from core.databases import responses
 from core.databases.engine import get_db
 from core.databases.models import (
+    Cluster,
     Complaint,
     ComplaintStatus,
     ComplaintTriageLevel,
@@ -21,8 +18,13 @@ from core.databases.schemas import (
     ComplaintFollowUpCreate,
     ComplaintTriageCreate,
 )
+from core.services.events import audit
 from core.services.auth import current_user, require_roles
+from core.services.complaints import SAFETY_MESSAGE, record_complaint
 from core.services.patient_access import get_accessible_patient
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 router = APIRouter(
     prefix="/complaints",
@@ -35,15 +37,16 @@ def get_complaint_for_user(
     db: Session,
     complaint_id: UUID,
     user: User,
+    write: bool = False,
 ) -> tuple[Complaint, Patient]:
-    complaint = db.get(Complaint, complaint_id)
+    complaint = db.get(Complaint, complaint_id, with_for_update=write)
     if complaint is None:
         raise HTTPException(status_code=404, detail="Complaint not found")
-    patient = db.get(Patient, complaint.patient_id)
-    if patient is None:
-        raise HTTPException(status_code=404, detail="Patient not found")
-    if user.cluster_id is not None and patient.cluster_id != user.cluster_id:
-        raise HTTPException(status_code=404, detail="Complaint not found")
+    patient = get_accessible_patient(
+        db, complaint.patient_id, user, staff_roles=(UserRole.doctor, UserRole.tb_programmer)
+    )
+    if write and complaint.status == ComplaintStatus.completed:
+        raise HTTPException(409, "Complaint closed")
     return complaint, patient
 
 
@@ -52,7 +55,11 @@ def serialize_complaint(item: Complaint, patient: Patient | None = None) -> dict
         "id": str(item.id),
         "patient_id": str(item.patient_id),
         "patient_name": patient.name if patient is not None else None,
-        "national_id": patient.national_id if patient is not None else None,
+        "source": item.source,
+        "thread_id": item.thread_id,
+        "reported_by_id": item.reported_by_id,
+        "review_status": "validated" if item.triaged_at else "pending",
+        "safety_message": SAFETY_MESSAGE,
         "content": item.content,
         "status": item.status.value,
         "triage_level": item.triage_level.value if item.triage_level else None,
@@ -72,19 +79,17 @@ def serialize_complaint(item: Complaint, patient: Patient | None = None) -> dict
 @router.post(
     "",
     dependencies=[Depends(require_roles(UserRole.patient, UserRole.caregiver))],
+    response_model=responses.ComplaintRead,
+    response_model_exclude_unset=True,
 )
 def submit_complaint(
     payload: ComplaintCreate,
+    key: str | None = Header(None, alias="Idempotency-Key", min_length=1, max_length=128),
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.patient, UserRole.caregiver)),
 ) -> dict:
     patient = get_accessible_patient(db, payload.patient_id, user)
-    complaint = Complaint(
-        patient_id=patient.id,
-        content=payload.content,
-        status=ComplaintStatus.new,
-    )
-    db.add(complaint)
+    complaint = record_complaint(db, user, patient, payload.content, key)
     db.commit()
     db.refresh(complaint)
     return serialize_complaint(complaint, patient)
@@ -92,18 +97,25 @@ def submit_complaint(
 
 @router.get(
     "",
-    dependencies=[
-        Depends(require_roles(UserRole.tb_programmer, UserRole.doctor))
-    ],
+    dependencies=[Depends(require_roles(UserRole.tb_programmer, UserRole.doctor))],
+    response_model=list[responses.ComplaintRead],
+    response_model_exclude_unset=True,
 )
 def list_complaints(
     patient_id: UUID | None = None,
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
     status: ComplaintStatus | None = None,
+    reviewed: bool | None = None,
     triage_level: ComplaintTriageLevel | None = None,
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.tb_programmer, UserRole.doctor)),
 ) -> list[dict]:
     stmt = select(Complaint).join(Patient, Patient.id == Complaint.patient_id)
+    if reviewed is not None:
+        stmt = stmt.where(
+            Complaint.triaged_at.is_not(None) if reviewed else Complaint.triaged_at.is_(None)
+        )
     if patient_id is not None:
         stmt = stmt.where(Complaint.patient_id == patient_id)
     if status is not None:
@@ -112,30 +124,36 @@ def list_complaints(
         stmt = stmt.where(Complaint.triage_level == triage_level)
     if user.cluster_id is not None:
         stmt = stmt.where(Patient.cluster_id == user.cluster_id)
-    stmt = stmt.order_by(Complaint.created_at.desc())
+    stmt = (
+        stmt.where(Patient.deleted_at.is_(None))
+        .order_by(Complaint.created_at.desc(), Complaint.id)
+        .limit(limit)
+        .offset(offset)
+    )
     complaints = db.scalars(stmt).all()
-    return [
-        serialize_complaint(item, db.get(Patient, item.patient_id))
-        for item in complaints
-    ]
+    return [serialize_complaint(item, db.get(Patient, item.patient_id)) for item in complaints]
 
 
 @router.post(
     "/{complaint_id}/triage",
-    dependencies=[Depends(require_roles(UserRole.tb_programmer))],
+    dependencies=[Depends(require_roles(UserRole.tb_programmer, UserRole.doctor))],
+    response_model=responses.ComplaintRead,
+    response_model_exclude_unset=True,
 )
 def triage_complaint(
     complaint_id: UUID,
     payload: ComplaintTriageCreate,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.tb_programmer)),
+    user: User = Depends(require_roles(UserRole.tb_programmer, UserRole.doctor)),
 ) -> dict:
-    complaint, _ = get_complaint_for_user(db, complaint_id, user)
+    complaint, _ = get_complaint_for_user(db, complaint_id, user, True)
     complaint.triage_level = payload.triage_level
     complaint.triage_notes = payload.notes.strip() if payload.notes else None
     complaint.triage_by_id = user.id
     complaint.triaged_at = datetime.now(timezone.utc)
-    complaint.status = ComplaintStatus.triaged
+    if complaint.status == ComplaintStatus.new:
+        complaint.status = ComplaintStatus.triaged
+    audit(db, user, complaint, "triage_validated", level=payload.triage_level.value)
     db.commit()
     db.refresh(complaint)
     return serialize_complaint(complaint)
@@ -143,20 +161,27 @@ def triage_complaint(
 
 @router.post(
     "/{complaint_id}/escalation",
-    dependencies=[Depends(require_roles(UserRole.tb_programmer))],
+    dependencies=[Depends(require_roles(UserRole.tb_programmer, UserRole.doctor))],
+    response_model=responses.ComplaintRead,
+    response_model_exclude_unset=True,
 )
 def escalate_complaint(
     complaint_id: UUID,
     payload: ComplaintEscalationCreate,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(UserRole.tb_programmer)),
+    user: User = Depends(require_roles(UserRole.tb_programmer, UserRole.doctor)),
 ) -> dict:
-    complaint, _ = get_complaint_for_user(db, complaint_id, user)
-    complaint.escalation_destination = payload.destination_facility.strip()
+    complaint, _ = get_complaint_for_user(db, complaint_id, user, True)
+    facility = db.get(Cluster, payload.destination_facility)
+    if not facility:
+        raise HTTPException(404, "Facility not found")
+    complaint.destination_id = facility.id
+    complaint.escalation_destination = facility.name
     complaint.escalation_reason = payload.reason.strip() if payload.reason else None
     complaint.escalated_by_id = user.id
     complaint.escalated_at = datetime.now(timezone.utc)
     complaint.status = ComplaintStatus.escalated
+    audit(db, user, complaint, "escalated", destination=str(facility.id))
     db.commit()
     db.refresh(complaint)
     return serialize_complaint(complaint)
@@ -164,9 +189,9 @@ def escalate_complaint(
 
 @router.post(
     "/{complaint_id}/follow-up",
-    dependencies=[
-        Depends(require_roles(UserRole.tb_programmer, UserRole.doctor))
-    ],
+    dependencies=[Depends(require_roles(UserRole.tb_programmer, UserRole.doctor))],
+    response_model=responses.ComplaintRead,
+    response_model_exclude_unset=True,
 )
 def follow_up_complaint(
     complaint_id: UUID,
@@ -174,11 +199,32 @@ def follow_up_complaint(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.tb_programmer, UserRole.doctor)),
 ) -> dict:
-    complaint, _ = get_complaint_for_user(db, complaint_id, user)
+    complaint, _ = get_complaint_for_user(db, complaint_id, user, True)
     complaint.follow_up_notes = payload.notes.strip() if payload.notes else None
     complaint.follow_up_by_id = user.id
     complaint.follow_up_at = datetime.now(timezone.utc)
     complaint.status = ComplaintStatus.follow_up
+    audit(db, user, complaint, "follow_up")
     db.commit()
     db.refresh(complaint)
     return serialize_complaint(complaint)
+
+
+@router.get(
+    "/{complaint_id}", response_model=responses.ComplaintRead, response_model_exclude_unset=True
+)
+def detail(
+    complaint_id: UUID, user: User = Depends(current_user), db: Session = Depends(get_db)
+) -> dict:
+    row, patient = get_complaint_for_user(db, complaint_id, user)
+    result = serialize_complaint(row, patient)
+    if user.role in (UserRole.patient, UserRole.caregiver):
+        for field in (
+            "triage_notes",
+            "escalation_reason",
+            "follow_up_notes",
+            "reported_by_id",
+            "thread_id",
+        ):
+            result.pop(field)
+    return result

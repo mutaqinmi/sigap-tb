@@ -1,8 +1,11 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
-	import { superForm } from 'sveltekit-superforms';
-	import { zod4 } from 'sveltekit-superforms/adapters';
+	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import { useCreateSession, SessionOverlap } from '#lib/queries/clinicSessions.ts';
+	import { superForm, defaults, setError } from 'sveltekit-superforms';
+	import { zod4Client } from 'sveltekit-superforms/adapters';
 	import BottomBar from '#lib/components/BottomBar.svelte';
 	import Button from '#lib/components/Button.svelte';
 	import DateField from '#lib/components/DateField.svelte';
@@ -12,7 +15,7 @@
 	import Panel from '#lib/components/patient/Panel.svelte';
 	import PageHeader from '#lib/components/staff/PageHeader.svelte';
 	import { dropDraft, readDraft, saveDraft } from '#lib/drafts.ts';
-	import { QUOTAS, scheduleSchema } from '#lib/schemas/schedule.ts';
+	import { QUOTAS, scheduleSchema, todayJakarta } from '#lib/schemas/schedule.ts';
 	import type { PageProps } from './$types';
 
 	const quotas = QUOTAS.map((value) => ({ value, label: value }));
@@ -22,22 +25,39 @@
 	let restored = $state(false);
 	let sent = false;
 
-	const initial = untrack(() => ({ ...data.form.data }));
-	const draftKey = untrack(() => `${data.user.username}:schedule`);
-
+	const create = useCreateSession();
+	const requested = untrack(() => page.url.searchParams.get('tanggal') ?? '');
+	const date =
+		/^\d{4}-\d{2}-\d{2}$/.test(requested) && requested >= todayJakarta() ? requested : '';
+	const initial = { date, start: '', end: '', quota: '6' };
+	const draftKey = untrack(() => data.user.username + ':schedule');
 	const { form, errors, submitting, enhance } = superForm(
-		untrack(() => data.form),
+		defaults({ ...initial }, zod4Client(scheduleSchema)),
 		{
-			validators: zod4(scheduleSchema),
+			SPA: true,
+			validators: zod4Client(scheduleSchema),
 			resetForm: false,
-			onResult({ result }) {
-				if (result.type !== 'redirect') return;
+			async onUpdate({ form }) {
+				if (!form.valid) return;
+				try {
+					await create.mutateAsync({ user: data.user, form: form.data });
+				} catch (e) {
+					setError(
+						form,
+						'start',
+						e instanceof SessionOverlap
+							? 'Bentrok dengan sesi lain di tanggal ini.'
+							: 'Gagal menyimpan jadwal. Periksa data dan coba lagi.'
+					);
+					return;
+				}
 				sent = true;
 				dropDraft(draftKey);
+				// eslint-disable-next-line svelte/no-navigation-without-resolve -- Only the query string follows the resolved route.
+				await goto(`${resolve('/app/programer/jadwal')}?tanggal=${form.data.date}&baru=1`);
 			}
 		}
 	);
-
 	const dirty = () =>
 		Object.entries($form).some(([name, value]) => value !== initial[name as keyof typeof initial]);
 

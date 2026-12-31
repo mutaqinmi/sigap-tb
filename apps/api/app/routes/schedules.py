@@ -1,11 +1,8 @@
+from datetime import date, datetime, timezone
+from typing import Annotated, Literal
 from uuid import UUID
 
-from datetime import datetime, timezone
-
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
+from core.databases import responses
 from core.databases.engine import get_db
 from core.databases.models import (
     ChangeRequestStatus,
@@ -15,12 +12,31 @@ from core.databases.models import (
     User,
     UserRole,
 )
+from core.databases.models.workflows import Appointment, ClinicSession
 from core.databases.schemas import (
     ScheduleChangeRequestCreate,
     ScheduleChangeReviewCreate,
 )
 from core.services.auth import current_user, require_roles
 from core.services.patient_access import accessible_patients, get_accessible_patient
+from core.services.specimens import WIB
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+from routes.visits import Visit, visit_read
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+
+class ScheduleRead(BaseModel):
+    patient_id: UUID
+    schedules: list[responses.Schedule]
+    change_requests: list[responses.ChangeRequest]
+    appointments: list[Visit]
+
+
+class MySchedule(BaseModel):
+    patients: list[ScheduleRead]
+
 
 router = APIRouter(
     prefix="/schedules",
@@ -32,12 +48,52 @@ router = APIRouter(
 STAFF_ROLES = (UserRole.tb_programmer, UserRole.doctor)
 
 
-def serialize_patient_schedule(db: Session, patient: Patient) -> dict:
-    schedules = db.scalars(
-        select(MedicationSchedule)
-        .where(MedicationSchedule.patient_id == patient.id)
-        .order_by(MedicationSchedule.start_date.desc())
-    ).all()
+class ScheduleFilter(BaseModel):
+    kind: Literal["medication", "pickup", "follow_up"] | None = None
+    from_date: date | None = None
+    to_date: date | None = None
+    status: Literal["scheduled", "completed", "cancelled", "active", "inactive"] | None = None
+
+
+Filters = Annotated[ScheduleFilter, Depends()]
+
+
+def serialize_patient_schedule(db: Session, patient: Patient, filters: ScheduleFilter) -> dict:
+    start, end = filters.from_date or date.min, filters.to_date or date.max
+    if end < start:
+        raise HTTPException(422, "Invalid date range")
+    stmt = select(MedicationSchedule).where(
+        MedicationSchedule.patient_id == patient.id,
+        MedicationSchedule.start_date <= end,
+        MedicationSchedule.end_date.is_(None) | (MedicationSchedule.end_date >= start),
+    )
+    if filters.status:
+        stmt = stmt.where(MedicationSchedule.is_active == (filters.status == "active"))
+    schedules = (
+        db.scalars(
+            stmt.order_by(
+                MedicationSchedule.start_date.desc(),
+                MedicationSchedule.intake_time,
+                MedicationSchedule.id,
+            )
+        ).all()
+        if filters.kind in (None, "medication") and filters.status in (None, "active", "inactive")
+        else []
+    )
+    visits = (
+        select(Appointment, ClinicSession)
+        .join(ClinicSession)
+        .where(Appointment.patient_id == patient.id)
+    )
+    if filters.kind:
+        visits = visits.where(Appointment.kind == filters.kind)
+    if filters.status:
+        visits = visits.where(Appointment.status == filters.status)
+    appointments = [
+        visit_read(row, session)
+        for row, session in db.execute(visits.order_by(ClinicSession.starts_at))
+        if start <= session.starts_at.astimezone(WIB).date() <= end
+    ]
     schedule_ids = [schedule.id for schedule in schedules]
     requests = (
         db.scalars(
@@ -50,9 +106,12 @@ def serialize_patient_schedule(db: Session, patient: Patient) -> dict:
     )
     return {
         "patient_id": str(patient.id),
+        "appointments": appointments,
         "schedules": [
             {
                 "id": str(schedule.id),
+                "prescription_id": schedule.prescription_id,
+                "version": schedule.version,
                 "medication_name": schedule.medication_name,
                 "dose": schedule.dose,
                 "intake_time": schedule.intake_time.isoformat(),
@@ -83,15 +142,23 @@ def serialize_patient_schedule(db: Session, patient: Patient) -> dict:
 @router.get(
     "/me",
     dependencies=[Depends(require_roles(UserRole.patient, UserRole.caregiver))],
+    response_model=MySchedule,
+    response_model_exclude_unset=True,
 )
 def get_my_schedule(
+    filters: Filters,
+    patient_id: UUID | None = None,
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.patient, UserRole.caregiver)),
 ) -> dict:
     return {
         "patients": [
-            serialize_patient_schedule(db, patient)
-            for patient in accessible_patients(db, user)
+            serialize_patient_schedule(db, patient, filters)
+            for patient in (
+                [get_accessible_patient(db, patient_id, user)]
+                if patient_id
+                else accessible_patients(db, user)
+            )
         ]
     }
 
@@ -108,8 +175,11 @@ def get_my_schedule(
             )
         )
     ],
+    response_model=ScheduleRead,
+    response_model_exclude_unset=True,
 )
 def get_patient_schedule(
+    filters: Filters,
     patient_id: UUID,
     db: Session = Depends(get_db),
     user: User = Depends(
@@ -121,15 +191,15 @@ def get_patient_schedule(
         )
     ),
 ) -> dict:
-    patient = get_accessible_patient(
-        db, patient_id, user, staff_roles=STAFF_ROLES
-    )
-    return serialize_patient_schedule(db, patient)
+    patient = get_accessible_patient(db, patient_id, user, staff_roles=STAFF_ROLES)
+    return serialize_patient_schedule(db, patient, filters)
 
 
 @router.post(
     "/{schedule_id}/change-requests",
     dependencies=[Depends(require_roles(UserRole.patient, UserRole.caregiver))],
+    response_model=responses.ChangeRequest,
+    response_model_exclude_unset=True,
 )
 def request_schedule_change(
     schedule_id: UUID,
@@ -137,14 +207,20 @@ def request_schedule_change(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.patient, UserRole.caregiver)),
 ) -> dict:
-    schedule = db.get(MedicationSchedule, schedule_id)
+    schedule = db.get(MedicationSchedule, schedule_id, with_for_update=True)
     if schedule is None:
         raise HTTPException(status_code=404, detail="Schedule not found")
     get_accessible_patient(db, schedule.patient_id, user)
     if not schedule.is_active:
         raise HTTPException(status_code=409, detail="Schedule is not active")
 
+    if schedule.version != payload.expected_version or (
+        payload.new_date in (None, schedule.start_date)
+        and payload.new_time in (None, schedule.intake_time)
+    ):
+        raise HTTPException(409, "Stale or unchanged schedule")
     request = MedicationScheduleChangeRequest(
+        schedule_version=schedule.version,
         schedule_id=schedule.id,
         requested_by_id=user.id,
         new_time=payload.new_time,
@@ -167,9 +243,9 @@ def request_schedule_change(
 
 @router.post(
     "/{schedule_id}/change-requests/{request_id}/review",
-    dependencies=[
-        Depends(require_roles(UserRole.tb_programmer, UserRole.doctor))
-    ],
+    dependencies=[Depends(require_roles(UserRole.tb_programmer, UserRole.doctor))],
+    response_model=responses.ChangeRequest,
+    response_model_exclude_unset=True,
 )
 def review_schedule_change(
     schedule_id: UUID,
@@ -178,7 +254,7 @@ def review_schedule_change(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.tb_programmer, UserRole.doctor)),
 ) -> dict:
-    schedule = db.get(MedicationSchedule, schedule_id)
+    schedule = db.get(MedicationSchedule, schedule_id, with_for_update=True)
     if schedule is None:
         raise HTTPException(status_code=404, detail="Schedule not found")
     patient = db.get(Patient, schedule.patient_id)
@@ -197,10 +273,17 @@ def review_schedule_change(
     )
     request.reviewed_by_id = user.id
     request.reviewed_at = datetime.now(timezone.utc)
-    request.doctor_notes = (
-        payload.doctor_notes.strip() if payload.doctor_notes else None
-    )
+    request.doctor_notes = payload.doctor_notes.strip() if payload.doctor_notes else None
     if payload.approved:
+        if user.role != UserRole.doctor:
+            raise HTTPException(403, "Doctor required")
+        if (
+            not schedule.is_active
+            or request.schedule_version != schedule.version
+            or schedule.prescription_id
+        ):
+            raise HTTPException(409, "Stale schedule or prescription revision required")
+        schedule.version += 1
         if (
             request.new_date is not None
             and schedule.end_date is not None

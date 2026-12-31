@@ -1,9 +1,6 @@
-from datetime import date
+from datetime import datetime
 
-from fastapi import APIRouter, Depends
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
+from core.databases import responses
 from core.databases.engine import get_db
 from core.databases.models import (
     MedicationIntakeConfirmation,
@@ -13,6 +10,10 @@ from core.databases.models import (
 )
 from core.services.auth import current_user, require_roles
 from core.services.patient_access import accessible_patients
+from core.services.specimens import WIB
+from fastapi import APIRouter, Depends
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 router = APIRouter(
     prefix="/reminders",
@@ -24,12 +25,14 @@ router = APIRouter(
 @router.get(
     "/me",
     dependencies=[Depends(require_roles(UserRole.patient, UserRole.caregiver))],
+    response_model=responses.Reminders,
+    response_model_exclude_unset=True,
 )
 def get_my_reminders(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.patient, UserRole.caregiver)),
 ) -> dict:
-    today = date.today()
+    today = datetime.now(WIB).date()
     patients = accessible_patients(db, user)
     if not patients:
         return {"date": today.isoformat(), "reminders": []}
@@ -40,21 +43,16 @@ def get_my_reminders(
         .where(
             MedicationSchedule.patient_id.in_(patient_by_id),
             MedicationSchedule.is_active.is_(True),
-            (MedicationSchedule.end_date.is_(None))
-            | (MedicationSchedule.end_date >= today),
+            (MedicationSchedule.end_date.is_(None)) | (MedicationSchedule.end_date >= today),
         )
         .order_by(MedicationSchedule.start_date, MedicationSchedule.intake_time)
     ).all()
-    next_dates = {
-        schedule.id: max(today, schedule.start_date) for schedule in schedules
-    }
+    next_dates = {schedule.id: max(today, schedule.start_date) for schedule in schedules}
     confirmations = (
         db.scalars(
             select(MedicationIntakeConfirmation).where(
                 MedicationIntakeConfirmation.schedule_id.in_(next_dates),
-                MedicationIntakeConfirmation.confirmation_date.in_(
-                    set(next_dates.values())
-                ),
+                MedicationIntakeConfirmation.confirmation_date.in_(set(next_dates.values())),
             )
         ).all()
         if next_dates
@@ -87,9 +85,6 @@ def get_my_reminders(
                 ),
             }
             for schedule in schedules
-            if (
-                schedule.end_date is None
-                or next_dates[schedule.id] <= schedule.end_date
-            )
+            if (schedule.end_date is None or next_dates[schedule.id] <= schedule.end_date)
         ],
     }
