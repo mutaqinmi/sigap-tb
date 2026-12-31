@@ -1,10 +1,15 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { ArrowLeft, Check, ChevronRight, Snowflake, Thermometer } from '@lucide/svelte';
+	import { ArrowLeft, Check, Snowflake, Thermometer } from '@lucide/svelte';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { superForm } from 'sveltekit-superforms';
-	import { zod4 } from 'sveltekit-superforms/adapters';
+	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+	import { labPatients, useRegisterSample } from '#lib/queries/lab.ts';
+	import { readApi } from '#lib/queries/read.ts';
+	import { screeningAnswers, screeningPayload } from '#lib/queries/screening.ts';
+	import { writable } from 'svelte/store';
+	import type { Schema } from '#lib/api.ts';
+
 	import Autocomplete from '#lib/components/Autocomplete.svelte';
 	import BottomBar from '#lib/components/BottomBar.svelte';
 	import Button from '#lib/components/Button.svelte';
@@ -14,20 +19,12 @@
 	import FieldError from '#lib/components/FieldError.svelte';
 	import FieldSelect from '#lib/components/FieldSelect.svelte';
 	import LeaveGuard from '#lib/components/LeaveGuard.svelte';
-	import Sheet from '#lib/components/Sheet.svelte';
+
 	import { dropDraft, readDraft, saveDraft } from '#lib/drafts.ts';
 	import { ANSWERS, methodOf, PERIODS, SCREENING_QUESTIONS } from '#lib/sampleForm.ts';
-	import { STEP_SCHEMAS } from '#lib/schemas/sample.ts';
+	import { STEP_SCHEMAS, sampleSchema } from '#lib/schemas/sample.ts';
 	import { CATEGORIES } from '#lib/specimens.ts';
 	import type { PageProps } from './$types';
-
-	type Patient = {
-		name: string;
-		sex: string;
-		birthDate: string;
-		phone: string;
-		experience: { tb_history?: string; tb_last?: string; complaint?: string } | null;
-	};
 
 	const STEPS = ['Data Pasien', 'Skrining', 'Lab Sampel'];
 	const STORAGE = [
@@ -48,164 +45,208 @@
 
 	let { data }: PageProps = $props();
 
+	const people = createQuery(() => labPatients(data.user));
+	const client = useQueryClient();
+	const register = useRegisterSample();
+	const [today, now] = new Intl.DateTimeFormat('sv-SE', {
+		dateStyle: 'short',
+		timeStyle: 'short',
+		timeZone: 'Asia/Jakarta'
+	})
+		.format(Date.now())
+		.split(' ');
+	const initial = {
+		patientCode: '',
+		diabetes: '',
+		hiv: '',
+		smoker: '',
+		passive_smoker: '',
+		tb_history: '',
+		tb_last: '',
+		complaint: '',
+		complaint_other: '',
+		period: '',
+		evaluation_month: '',
+		category: '',
+		date: today,
+		time: now,
+		storage: 'room',
+		notes: ''
+	};
+	const form = writable({ ...initial });
+	const errors = writable<Partial<Record<keyof typeof initial, string[]>>>({});
+	const draftKey = untrack(() => data.user.id + ':lab-registration');
 	let step = $state(0);
-	let patient = $state<Patient | null>(null);
-	let matches = $state<{ nik: string; name: string }[]>([]);
-	let unknown = $state(false);
-	let sheet = $state(false);
-	let choice = $state('origin');
-	let search = $state('');
-	let picked = $state('');
-	let facilityError = $state('');
-	let request: AbortController | undefined;
 	let restored = $state(false);
 	let sent = false;
-
-	const initial = untrack(() => ({ ...data.form.data }));
-	const draftKey = untrack(() => `${data.user.username}:sample`);
-
-	const { form, errors, submitting, enhance, validateForm, options } = superForm(
-		untrack(() => data.form),
-		{
-			validators: zod4(STEP_SCHEMAS[0]),
-			resetForm: false,
-			// Only the last step is sent, the others are checked and then skipped
-			async onSubmit({ cancel }) {
-				if (step === 2) return;
-				cancel();
-				const result = await validateForm({ update: true });
-				if (step === 0 && result.valid && !patient) {
-					$errors.nik = ['NIK belum terdaftar di Programer TB.'];
-					return;
-				}
-				if (result.valid) show(step + 1);
-			},
-			onResult({ result }) {
-				if (result.type !== 'redirect') return;
-				sent = true;
-				dropDraft(draftKey);
-			},
-			// Goes back to the step that has the message
-			onUpdated({ form: updated }) {
-				if (updated.errors.nik) show(0);
-			}
-		}
+	let loading = $state(false);
+	let failure = $state('');
+	let prefilled = $state(false);
+	let previous: { payload: string; key: string } | undefined;
+	const patient = $derived(people.data?.find((person) => person.code === $form.patientCode));
+	const suggestions = $derived(
+		(people.data ?? [])
+			.filter((p) =>
+				[p.name, p.code, p.medical_record_number].some((v) =>
+					v?.toLowerCase().includes($form.patientCode.trim().toLowerCase())
+				)
+			)
+			.map((p) => ({ value: p.code, label: p.code, detail: p.name }))
 	);
-
+	const birthDate = $derived(
+		patient?.date_of_birth
+			? new Date(patient.date_of_birth).toLocaleDateString('id-ID', {
+					dateStyle: 'long',
+					timeZone: 'UTC'
+				})
+			: '—'
+	);
+	const method = $derived(methodOf($form.period));
 	const dirty = () =>
-		Object.entries($form).some(([name, value]) => value !== initial[name as keyof typeof initial]);
-
-	type Draft = { values: typeof $form; step: number; patient: Patient | null };
-
-	const keep = () =>
-		saveDraft<Draft>(draftKey, { values: { ...$form }, step, patient: $state.snapshot(patient) });
-
+		Object.entries($form).some(([k, v]) => v !== initial[k as keyof typeof initial]);
+	function keep() {
+		saveDraft(draftKey, { ...$form });
+	}
 	onMount(() => {
-		const draft = readDraft<Draft>(draftKey);
-		if (!draft) return;
-		$form = { ...draft.values };
-		patient = draft.patient;
-		show(draft.step);
-		restored = true;
+		const draft = readDraft<typeof initial>(draftKey);
+		if (draft) {
+			$form = draft;
+			restored = true;
+		}
 	});
-
 	function clear() {
 		dropDraft(draftKey);
 		$form = { ...initial };
 		$errors = {};
-		patient = null;
-		matches = [];
-		unknown = false;
-		search = picked = '';
 		restored = false;
 		show(0);
 	}
-
-	function show(next: number) {
-		step = next;
-		options.validators = zod4(STEP_SCHEMAS[step]);
+	function show(n: number) {
+		step = n;
+		failure = '';
 		window.scrollTo({ top: 0 });
 	}
-
-	const suggestions = $derived(
-		matches.map((item) => ({ value: item.nik, label: item.nik, detail: item.name }))
-	);
-	const facilityItems = $derived(
-		data.facilities
-			.filter((name) => name.toLowerCase().includes(search.trim().toLowerCase()))
-			.map((name) => ({ value: name, label: name }))
-	);
-	const method = $derived(methodOf($form.period));
-	const phoneRegistered = $derived(Boolean(patient?.phone));
-	const birthDate = $derived(
-		patient
-			? new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'UTC' }).format(
-					new Date(patient.birthDate)
-				)
-			: ''
-	);
-
-	// Fills everything the patient already has, the officer only verifies it
-	function use(next: Patient | null) {
-		patient = next;
-		$form.phone = next?.phone ?? '';
-		$form.tb_history = next?.experience?.tb_history ?? '';
-		$form.tb_last = next?.experience?.tb_last ?? '';
-		$form.complaint = next?.experience?.complaint ?? '';
-		$form.complaint_other = '';
+	function lookup(value: string) {
+		$form = { ...initial, patientCode: value };
+		$errors = {};
+		prefilled = false;
+		failure = '';
+		loading = false;
 	}
-
-	async function lookup(nik: string) {
-		request?.abort();
-		request = new AbortController();
-		if (patient) use(null);
-		unknown = false;
-		if (!/^\d{1,16}$/.test(nik)) {
-			matches = [];
-			return;
-		}
+	async function select(item: { value: string }) {
+		lookup(item.value);
+		const id = people.data?.find((p) => p.code === item.value)?.id;
+		if (!id) return;
+		loading = true;
 		try {
-			const response = await fetch(resolve('/app/laboran/sampel/baru/pasien'), {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ nik }),
-				signal: request.signal
+			const [latest] = await client.query({
+				queryKey: ['screening', data.user.id, id],
+				queryFn: ({ signal }) =>
+					readApi(signal, '/api/v1/patients/{patient_id}/screenings', '?limit=1', {
+						patient_id: id
+					})
 			});
-			const result = (await response.json()) as {
-				matches: { nik: string; name: string }[];
-				patient: Patient | null;
-			};
-			// A complete NIK needs no list anymore
-			matches = result.patient ? [] : result.matches;
-			unknown = nik.length === 16 && !result.patient;
-			if (result.patient) {
-				use(result.patient);
-				$errors.nik = undefined;
+			if (item.value !== $form.patientCode || !latest) return;
+			const answers = screeningAnswers(latest);
+			if (answers) {
+				$form.tb_history = answers.history;
+				$form.tb_last = answers.lastTaken;
+				$form.complaint = answers.complaint;
+				$form.complaint_other = answers.other;
+				prefilled = latest.reported_role === 'pasien';
 			}
 		} catch {
-			// Replaced by a newer keystroke, or offline: the step cannot be passed without a patient
+			if (item.value === $form.patientCode)
+				failure = 'Skrining sebelumnya tidak tersedia. Verifikasi kembali jawaban pasien.';
+		} finally {
+			if (item.value === $form.patientCode) loading = false;
 		}
 	}
-
-	function select(item: { value: string }) {
-		$form.nik = item.value;
-		void lookup(item.value);
+	function answer(value: string): Schema['ScreeningAnswer'] {
+		return value === 'Ya' ? 'ya' : value === 'Tidak' ? 'tidak' : 'tidak_diketahui';
 	}
-
-	function pickFacility(item: { value: string }) {
-		search = picked = item.value;
-		facilityError = '';
-	}
-
-	function choose() {
-		const name = choice === 'origin' ? data.originFacility : picked;
-		if (!name) {
-			facilityError = 'Pilih faskes dari daftar.';
+	async function submit(event: SubmitEvent) {
+		event.preventDefault();
+		if (loading || register.isPending) return;
+		failure = '';
+		$errors = {};
+		if (!patient) {
+			show(0);
+			$errors.patientCode = ['Pilih pasien yang terdaftar di fasilitas ini.'];
 			return;
 		}
-		$form.facility = name;
-		$errors.facility = undefined;
-		sheet = false;
+		const parsed = (step === 2 ? sampleSchema : STEP_SCHEMAS[step]).safeParse($form);
+		if (!parsed.success) {
+			$errors = parsed.error.flatten().fieldErrors;
+			return;
+		}
+		if (step < 2) {
+			show(step + 1);
+			return;
+		}
+		const cluster = data.user.cluster_id;
+		if (!cluster) {
+			failure = 'Fasilitas pemeriksa belum dikonfigurasi.';
+			return;
+		}
+		const v = $form;
+		if (!(Date.parse(v.date + 'T' + v.time + ':00+07:00') <= Date.now())) {
+			$errors.time = ['Waktu pengambilan tidak boleh di masa depan.'];
+			return;
+		}
+		const period =
+			v.period === 'awal'
+				? 'initial'
+				: v.period === 'bulan_2'
+					? 'month_2'
+					: v.period === 'bulan_5'
+						? 'month_5'
+						: 'additional';
+		const screening = screeningPayload({
+			history: v.tb_history,
+			lastTaken: v.tb_last,
+			complaint: v.complaint,
+			other: v.complaint_other
+		});
+		const body: Schema['SpecimenRegistrationCreate'] = {
+			patient: { patient_id: patient.id },
+			screening: {
+				...screening,
+				diabetes_mellitus: answer(v.diabetes),
+				hiv_status: answer(v.hiv),
+				smoking: answer(v.smoker),
+				passive_smoking: answer(v.passive_smoker)
+			},
+			specimens: [
+				{
+					examination_period: period,
+					category: v.category === 'pagi' ? 'pagi' : 'sewaktu',
+					collected_date: v.date,
+					collected_time: v.time,
+					storage_method: v.storage === 'fridge' ? 'refrigerator' : 'suhu_ruangan',
+					test_method: method === 'TCM' ? 'tcm' : 'mikroskopis',
+					origin_cluster_id: cluster,
+					examining_cluster_id: cluster,
+					notes:
+						[
+							period === 'additional' ? 'Evaluasi bulan ke-' + v.evaluation_month : '',
+							v.notes.trim()
+						]
+							.filter(Boolean)
+							.join('\n') || null
+				}
+			]
+		};
+		const payload = JSON.stringify(body);
+		if (previous?.payload !== payload) previous = { payload, key: crypto.randomUUID() };
+		try {
+			const code = await register.mutateAsync({ body, key: previous.key });
+			sent = true;
+			dropDraft(draftKey);
+			await goto(resolve('/app/laboran/sampel/[code]/qr', { code }));
+		} catch {
+			failure = 'Pendaftaran belum terkonfirmasi. Periksa daftar spesimen dan metode pemeriksaan.';
+		}
 	}
 </script>
 
@@ -224,7 +265,7 @@
 					{#if name === 'sex'}
 						<input
 							type="radio"
-							checked={patient?.sex === option}
+							checked={patient?.gender === (option === 'Laki-laki' ? 'L' : 'P')}
 							disabled
 							class="size-4 accent-primary"
 						/>
@@ -291,7 +332,7 @@
 		{/each}
 	</ol>
 
-	<form method="POST" action="?/register" use:enhance class="mt-5 flex flex-1 flex-col">
+	<form onsubmit={submit} class="mt-5 flex flex-1 flex-col">
 		<div class="pb-6">
 			<div class="rounded-field border border-line bg-surface p-1">
 				<h2 class="px-2 py-2 text-sm font-bold">
@@ -301,23 +342,25 @@
 					<div data-step="0" hidden={step !== 0} class="step grid gap-4">
 						<div>
 							<Autocomplete
-								id="nik"
-								name="nik"
-								label="ID Pasien (NIK)"
-								placeholder="Ketik 16 angka NIK"
-								inputmode="numeric"
-								maxlength={16}
-								bind:value={$form.nik}
+								id="patientCode"
+								name="patientCode"
+								label="Pasien"
+								placeholder="Cari nama, kode pasien atau nomor rekam medis"
+								inputmode="text"
+								maxlength={100}
+								bind:value={$form.patientCode}
 								items={suggestions}
-								error={$errors.nik}
+								error={$errors.patientCode}
 								oninput={lookup}
 								onselect={select}
 							/>
-							{#if unknown && !$errors.nik}
-								<p role="alert" class="mt-1 text-xs text-red-700">
-									NIK belum terdaftar di Programer TB.
-								</p>
-							{/if}
+							{#if people.isError}<p role="alert">
+									Daftar pasien gagal dimuat.
+								</p>{:else if people.isPending || loading}<p role="status">
+									Memuat data…
+								</p>{:else if !suggestions.length}<p>
+									Tidak ada pasien yang cocok di fasilitas ini.
+								</p>{/if}
 						</div>
 						<label class={caption}>
 							Nama Pasien
@@ -340,20 +383,7 @@
 						</label>
 						<label class={caption}>
 							No HP
-							<input
-								name="phone"
-								type="tel"
-								placeholder={patient ? 'Contoh: 081234567890' : 'Terisi otomatis'}
-								readonly={!patient || phoneRegistered}
-								bind:value={$form.phone}
-								class={[box, 'mt-1.5', (!patient || phoneRegistered) && 'bg-surface! text-muted!']}
-							/>
-							{#if patient && !phoneRegistered}
-								<span class="mt-1 block text-xs font-medium text-amber-700 normal-case">
-									Belum tercatat saat pendaftaran, isi manual.
-								</span>
-							{/if}
-							<FieldError errors={$errors.phone} />
+							<input readonly value={patient?.phone_number ?? '—'} class="{locked} mt-1.5" />
 						</label>
 					</div>
 
@@ -410,7 +440,7 @@
 							label="Tanggal Pengambilan Sampel"
 							name="date"
 							type="date"
-							max={data.today}
+							max={today}
 							placeholder="Pilih tanggal"
 							error={$errors.date}
 							bind:value={$form.date}
@@ -444,26 +474,9 @@
 							{/each}
 						</fieldset>
 						<label class={caption}>
-							Faskes Asal
-							<input value={data.originFacility} readonly class="{locked} mt-1.5" />
+							Faskes asal dan pemeriksa
+							<input value={data.user.facility_name ?? '—'} readonly class="{locked} mt-1.5" />
 						</label>
-						<div>
-							<p class="{caption} mb-1.5">Faskes Pemeriksa</p>
-							<input type="hidden" name="facility" value={$form.facility} />
-							<button
-								type="button"
-								onclick={() => (sheet = true)}
-								class={[
-									box,
-									'flex items-center justify-between text-left',
-									$errors.facility && 'border-red-600!'
-								]}
-							>
-								<span class="min-w-0 truncate">{$form.facility || 'Pilih faskes pemeriksa'}</span>
-								<ChevronRight size={18} class="shrink-0" />
-							</button>
-							<FieldError errors={$errors.facility} />
-						</div>
 						<label class={caption}>
 							Catatan (opsional)
 							<textarea
@@ -485,16 +498,12 @@
 			>
 				<h2 class="px-2 py-2 text-sm font-bold">Isi Sesuai Pengalaman Anda</h2>
 				<div class="grid gap-4 rounded-field border border-line bg-white p-3">
-					<ExperienceQuestions
-						bind:answers={$form}
-						errors={$errors}
-						filledByPatient={Boolean(patient?.experience)}
-					/>
+					<ExperienceQuestions bind:answers={$form} errors={$errors} filledByPatient={prefilled} />
 				</div>
 			</div>
 		</div>
 
-		<BottomBar>
+		{#if failure}<p role="alert" class="pb-24 text-sm text-red-700">{failure}</p>{/if}<BottomBar>
 			<Button
 				type="button"
 				variant="outline"
@@ -503,7 +512,7 @@
 			>
 				<ArrowLeft size={18} /><span class="sr-only">Sebelumnya</span>
 			</Button>
-			<Button type="submit" disabled={$submitting}>
+			<Button type="submit" disabled={register.isPending || loading || people.isPending}>
 				{step < 2 ? 'Selanjutnya' : 'Buat QR Code'}
 			</Button>
 		</BottomBar>
@@ -511,48 +520,6 @@
 </div>
 
 <LeaveGuard active={() => !sent && dirty()} onsave={keep} ondiscard={() => dropDraft(draftKey)} />
-
-<Sheet bind:open={sheet} label="Pilih Faskes Pemeriksa">
-	<h2 class="font-bold text-primary">Pilih Faskes Pemeriksa</h2>
-	<div class="mt-3 grid gap-2">
-		<label class={card}>
-			<input type="radio" value="origin" bind:group={choice} class="size-4 accent-primary" />
-			<span>
-				<span class="block font-semibold">Sama dengan faskes asal</span>
-				<span class="text-muted">{data.originFacility}</span>
-			</span>
-		</label>
-		<label class="{card} font-semibold">
-			<input type="radio" value="other" bind:group={choice} class="size-4 accent-primary" />
-			Faskes lain
-		</label>
-	</div>
-	{#if choice === 'other'}
-		<div class="step mt-4">
-			<Autocomplete
-				id="facility-search"
-				label="Daftar faskes"
-				placeholder="Ketik nama faskes"
-				bind:value={search}
-				items={facilityItems}
-				oninput={() => ((picked = ''), (facilityError = ''))}
-				onselect={pickFacility}
-			/>
-			{#if search && !facilityItems.length}
-				<p class="mt-1 text-xs text-muted">Faskes tidak ada di daftar.</p>
-			{/if}
-		</div>
-	{/if}
-	<FieldError errors={facilityError ? [facilityError] : undefined} />
-	<Button class="mt-4" onclick={choose}>Pilih</Button>
-	<button
-		type="button"
-		onclick={() => (sheet = false)}
-		class="mt-2 h-11 w-full font-semibold text-primary"
-	>
-		Batal
-	</button>
-</Sheet>
 
 <style>
 	/* Replays every time a hidden step or list is shown again */

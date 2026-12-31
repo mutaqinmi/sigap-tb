@@ -104,25 +104,6 @@
         "title": "AdherenceMonitoringStatus",
         "type": "string"
       },
-      "AdminHome": {
-        "properties": {
-          "active_users": {
-            "title": "Active Users",
-            "type": "integer"
-          },
-          "role": {
-            "const": "admin",
-            "title": "Role",
-            "type": "string"
-          }
-        },
-        "required": [
-          "role",
-          "active_users"
-        ],
-        "title": "AdminHome",
-        "type": "object"
-      },
       "AttachmentRead": {
         "properties": {
           "created_at": {
@@ -5290,7 +5271,6 @@
           "role": {
             "enum": [
               "pasien",
-              "pendamping",
               "laboran"
             ],
             "title": "Role",
@@ -7878,9 +7858,6 @@
                 "schema": {
                   "anyOf": [
                     {
-                      "$ref": "#/components/schemas/AdminHome"
-                    },
-                    {
                       "$ref": "#/components/schemas/LabHome"
                     },
                     {
@@ -8933,6 +8910,16 @@
       "get": {
         "operationId": "list_patients_api_v1_patients_get",
         "parameters": [
+          {
+            "in": "query",
+            "name": "unlinked",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Unlinked",
+              "type": "boolean"
+            }
+          },
           {
             "in": "query",
             "name": "search",

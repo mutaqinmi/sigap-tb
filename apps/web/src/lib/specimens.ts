@@ -17,13 +17,11 @@ export type Specimen = {
 	id: string;
 	// Printed on the pot and stored in its QR, unique for every sample
 	code: string;
-	period: SpecimenPeriod;
+	period: SpecimenPeriod | 'unknown';
 	// Only for the extra evaluation
 	evaluationMonth?: number;
 	patientCode: string;
-	// The patient ID shown to users
-	nik: string;
-	category: SpecimenCategory;
+	category: SpecimenCategory | 'unknown';
 	status: SpecimenStatus;
 };
 
@@ -52,6 +50,9 @@ export type LabResult = {
 };
 
 export type SpecimenDetail = Specimen & {
+	nik: string;
+	period: SpecimenPeriod;
+	category: SpecimenCategory;
 	testMethod: 'TCM' | 'Mikroskopis';
 	collectedAt: number;
 	storage: StorageMethod;
@@ -98,8 +99,8 @@ const STATUS: Record<SpecimenStatus, { label: string; color: string }> = {
 	layak: waiting,
 	tidak_layak: { label: 'Tidak Layak', color: 'text-red-700' },
 	proses_uji: { label: 'Proses Uji', color: 'text-indigo-600' },
-	diuji: { label: 'Pemeriksaan Selesai', color: 'text-primary' },
-	selesai: { label: 'Hasil Keluar', color: 'text-primary' }
+	diuji: { label: 'Proses Uji', color: 'text-primary' },
+	selesai: { label: 'Pemeriksaan Selesai', color: 'text-primary' }
 };
 
 export const statusOf = (specimen: Specimen) => STATUS[specimen.status];
@@ -108,6 +109,8 @@ export function periodLabel({
 	period,
 	evaluationMonth
 }: Pick<Specimen, 'period' | 'evaluationMonth'>) {
+	if (period === 'unknown') return 'Periode belum dicatat';
+	if (period === 'tambahan' && !evaluationMonth) return 'Evaluasi tambahan';
 	if (period === 'awal') return 'Pemeriksaan awal';
 	if (period === 'tambahan') return `Evaluasi tambahan bulan ke-${evaluationMonth}`;
 	return `Evaluasi bulan ke-${period === 'bulan_2' ? 2 : 5}`;
@@ -115,7 +118,7 @@ export function periodLabel({
 
 // Treatment order, extra evaluations follow their month
 const periodOrder = ({ period, evaluationMonth = 0 }: Specimen) =>
-	({ awal: 0, bulan_2: 2, bulan_5: 5, tambahan: evaluationMonth })[period];
+	({ unknown: -1, awal: 0, bulan_2: 2, bulan_5: 5, tambahan: evaluationMonth })[period];
 
 // Patients keep the order of the list. Inside a patient the latest period comes first.
 export function groupByPatient<T extends Specimen>(specimens: T[]) {
@@ -126,7 +129,6 @@ export function groupByPatient<T extends Specimen>(specimens: T[]) {
 		const periods = Map.groupBy(sorted, periodLabel);
 		return {
 			patientCode,
-			nik: items[0].nik,
 			total: items.length,
 			periods: [...periods].map(([label, samples]) => ({ label, samples }))
 		};

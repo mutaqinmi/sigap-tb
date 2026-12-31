@@ -45,8 +45,7 @@
 
 			<nav aria-label="Pengaturan akun" class="{box} divide-y divide-[#eaeaea]">
 				<a href={resolve('/app/programer/kelola-akses')} class={row}>
-					<Users size={20} />
-					<span class="flex-1">Kelola Akun Akses</span>
+					<Users size={20} /><span class="flex-1">Kelola Akses</span>
 					<span class="flex size-6.5 items-center justify-center rounded-full bg-white">
 						<ArrowRight size={14} />
 					</span>

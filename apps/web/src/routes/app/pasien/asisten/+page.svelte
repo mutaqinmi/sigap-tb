@@ -1,27 +1,59 @@
 <script lang="ts">
-	import { ArrowLeft, Check, Phone, Send } from '@lucide/svelte';
-	import { onDestroy, tick } from 'svelte';
+	import { ArrowLeft, Send } from '@lucide/svelte';
+	import { tick } from 'svelte';
 	import { prefersReducedMotion } from 'svelte/motion';
 	import { fly } from 'svelte/transition';
 	import { resolve } from '$app/paths';
 	import BotMessage from '#lib/components/patient/BotMessage.svelte';
 	import VisitCard from '#lib/components/patient/VisitCard.svelte';
-	import { replyTo, type Reply } from '#lib/assistant.ts';
+	import { createQuery, createMutation } from '@tanstack/svelte-query';
+	import { api, type Schema } from '#lib/api.ts';
+	import { patientHome } from '#lib/queries/patientHome.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	type Message = { id: number; text: string; reply?: Reply };
-
-	// The chat lives in this screen only and is gone after leaving it
-	let messages = $state<Message[]>([]);
+	const home = createQuery(() => patientHome(data.user));
+	const next = $derived(home.data?.visits[0]);
+	let messages = $state<{ id: number; text: string; reply?: boolean }[]>([]);
 	let draft = $state('');
-	let typing = $state(false);
-	let timer: ReturnType<typeof setTimeout>;
-
+	let thread: string | undefined;
+	let attempt: { text: string; key: string } | undefined;
+	const submit = createMutation(() => ({
+		mutationFn: async (text: string) => {
+			const id =
+				home.data?.linked && data.user.patient_ids.length === 1 ? data.user.patient_ids[0] : null;
+			if (!id) throw new Error('Akun belum terhubung.');
+			if (!thread) {
+				const res = await api.post<Schema['ThreadRead']>('/agent/threads', {
+					purpose: 'complaint',
+					patient_id: id,
+					simulation: false
+				} satisfies Schema['ThreadCreate']);
+				thread = res.data.id;
+			}
+			if (!attempt || attempt.text !== text) attempt = { text, key: crypto.randomUUID() };
+			const { data: reply } = await api.post<Schema['Reply']>(
+				'/agent/chat',
+				{ thread_id: thread, message: text } satisfies Schema['ChatRequest'],
+				{ headers: { 'Idempotency-Key': attempt.key } }
+			);
+			if (reply.simulation || !reply.complaint_id || !reply.reply)
+				throw new Error('Belum ada konfirmasi.');
+			return reply.reply;
+		},
+		onSuccess: (reply, text) => {
+			messages.push(
+				{ id: messages.length, text },
+				{ id: messages.length + 1, text: reply, reply: true }
+			);
+			attempt = undefined;
+			draft = '';
+			void showLatest();
+		}
+	}));
+	const typing = $derived(submit.isPending);
 	const motion = $derived({ y: 12, duration: prefersReducedMotion.current ? 0 : 220 });
-
-	onDestroy(() => clearTimeout(timer));
 
 	async function showLatest() {
 		await tick();
@@ -36,17 +68,7 @@
 		const text = draft.trim();
 		if (!text || typing) return;
 
-		messages.push({ id: messages.length, text });
-		draft = '';
-		typing = true;
-		void showLatest();
-
-		timer = setTimeout(() => {
-			const reply = replyTo(text);
-			messages.push({ id: messages.length, text: reply.text, reply });
-			typing = false;
-			void showLatest();
-		}, 700);
+		submit.mutate(text);
 	}
 </script>
 
@@ -66,8 +88,8 @@
 
 	<div class="grid gap-4" role="log" aria-live="polite">
 		<BotMessage>
-			Halo, ceritakan keluhan yang Anda rasakan. Saya tidak mendiagnosis dan tidak memberi saran
-			obat. Dalam keadaan darurat, segera ke IGD atau hubungi 119.
+			Setiap pesan akan dicatat sebagai keluhan dan dikirim ke petugas untuk ditinjau. Dalam keadaan
+			darurat, segera ke IGD atau hubungi 119.
 		</BotMessage>
 
 		{#each messages as message (message.id)}
@@ -80,43 +102,21 @@
 					</p>
 				{:else}
 					<BotMessage>{message.text}</BotMessage>
-
-					<div class="mt-2 ml-9">
-						{#if message.reply.kind === 'urgent' || message.reply.kind === 'crisis'}
-							<a
-								href="tel:119"
-								class="flex h-11 items-center justify-center gap-2 rounded-full bg-[#c62828] text-sm font-semibold text-white transition active:scale-95"
-							>
-								<Phone size={16} /> Hubungi 119
-							</a>
-						{:else if message.reply.kind === 'schedule' && data.nextVisit}
-							<div class="rounded-2xl border border-primary p-3">
-								<VisitCard {...data.nextVisit} />
-								<a
-									href={resolve('/app/pasien/jadwal')}
-									class="mt-3 flex h-11 items-center justify-center rounded-full bg-primary text-sm font-semibold text-white transition active:scale-95"
-								>
-									Lihat di Halaman Jadwal
-								</a>
-							</div>
-						{/if}
-
-						{#if message.reply.kind !== 'schedule'}
-							<div class="mt-2 flex gap-3 rounded-2xl border border-primary p-3">
-								<Check size={18} class="shrink-0 text-primary" />
-								<div>
-									<p class="text-sm font-semibold text-primary">
-										Ringkasan keluhan disiapkan untuk petugas.
-									</p>
-									<p class="pt-0.5 text-xs text-neutral-500">Simulasi · Tidak dikirim ke petugas</p>
-								</div>
-							</div>
-						{/if}
-					</div>
 				{/if}
 			</div>
 		{/each}
-
+		{#if next}<a
+				class="block rounded-field border border-line p-3"
+				href={resolve('/app/pasien/jadwal')}
+			>
+				<VisitCard {...next} />
+			</a>{/if}
+		{#if submit.isError}<p role="alert">
+				Pengiriman belum terkonfirmasi. Periksa koneksi atau hubungi petugas.
+			</p>{/if}
+		{#if home.isError || (home.data && !home.data.linked)}<p role="alert">
+				Data pasien tidak tersedia. Hubungi fasilitas kesehatan.
+			</p>{/if}
 		{#if typing}
 			<div class="ml-9 flex gap-1" aria-label="Sedang menulis">
 				{#each [0, 1, 2] as dot (dot)}
@@ -142,17 +142,20 @@
 			placeholder="Tulis keluhan Anda"
 			autocomplete="off"
 			maxlength="500"
+			disabled={typing}
 			bind:value={draft}
 			class="h-10 min-w-0 flex-1 bg-transparent px-3 text-sm focus:outline-none"
 		/>
 		<button
 			type="submit"
 			aria-label="Kirim"
-			disabled={!draft.trim() || typing}
+			disabled={!draft.trim() || typing || !home.data?.linked}
 			class="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-white transition active:scale-90 disabled:cursor-default disabled:opacity-50"
 		>
 			<Send size={20} />
 		</button>
 	</form>
-	<p class="pt-1.5 text-center text-xs text-neutral-500">Respon AI bukan diagnosis.</p>
+	<p class="pt-1.5 text-center text-xs text-neutral-500">
+		Pesan dikirim ke petugas fasilitas kesehatan Anda.
+	</p>
 </div>

@@ -1,113 +1,166 @@
 <script lang="ts">
-	import { ChevronRight, Plus, Search } from '@lucide/svelte';
-	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
 	import PageHeader from '#lib/components/staff/PageHeader.svelte';
-	import Tabs from '#lib/components/staff/Tabs.svelte';
+	import { createQuery } from '@tanstack/svelte-query';
+	import { api, type Schema } from '#lib/api.ts';
+	import { allPages, readApi } from '#lib/queries/read.ts';
+	import { useWrite } from '#lib/queries/mutations.ts';
+	import Button from '#lib/components/Button.svelte';
+	import QueryState from '#lib/components/QueryState.svelte';
 	import type { PageProps } from './$types';
-
-	const TABS = [
-		{ value: 'pasien', label: 'Pasien' },
-		{ value: 'laboran', label: 'Laboran' }
-	];
-
 	let { data }: PageProps = $props();
-
-	let tab = $state(page.url.searchParams.get('tab') === 'laboran' ? 'laboran' : 'pasien');
-	let search = $state('');
-
-	const label = $derived(TABS.find((item) => item.value === tab)?.label);
-	const found = $derived.by(() => {
-		const text = search.trim().toLowerCase();
-		return data.accounts.filter(
-			(item) =>
-				item.kind === tab &&
-				[item.name, item.id].some((value) => value.toLowerCase().includes(text))
+	const query = createQuery(() => ({
+		queryKey: ['users', data.user.id],
+		queryFn: ({ signal }) => allPages((q) => readApi(signal, '/api/v1/users', q))
+	}));
+	let filter = $state('');
+	let role = $state<Schema['UserCreate']['role']>('laboran');
+	let patientId = $state('');
+	const patients = createQuery(() => ({
+		queryKey: ['patients', data.user.id, 'unlinked'],
+		enabled: role === 'pasien',
+		queryFn: ({ signal }) =>
+			allPages((q) => readApi(signal, '/api/v1/patients', q + '&unlinked=true'))
+	}));
+	const patient = $derived(patients.data?.find((p) => p.id === patientId));
+	let selected = $state<Schema['UserDetail']>();
+	let issued = $state<Schema['PasswordResetResponse']>();
+	const issue = useWrite(
+		async (input: Schema['UserCreate'] | string) => {
+			const res =
+				typeof input === 'string'
+					? await api.post<Schema['PasswordResetResponse']>(
+							'/users/' + input + '/reset-password',
+							{}
+						)
+					: await api.post<Schema['PasswordResetResponse']>('/users', input);
+			return res.data;
+		},
+		'users',
+		'patients'
+	);
+	function create(e: SubmitEvent & { currentTarget: HTMLFormElement }) {
+		e.preventDefault();
+		const target = e.currentTarget;
+		const form = new FormData(target);
+		const field = (name: string) => {
+			const value = form.get(name);
+			return typeof value === 'string' ? value.trim() : '';
+		};
+		const name = role === 'pasien' ? patient?.name : field('full_name');
+		if (!data.user.cluster_id || !name) return;
+		issue.mutate(
+			{
+				role,
+				username: field('username'),
+				full_name: name,
+				cluster_id: data.user.cluster_id,
+				email: field('email') || null,
+				patient_id: role === 'pasien' ? patientId : null
+			},
+			{
+				onSuccess: (result) => {
+					issued = result;
+					target.reset();
+					patientId = '';
+					role = 'laboran';
+				}
+			}
 		);
-	});
-
-	// Coming back from a detail page opens the same tab again
-	function changed(next: string) {
-		const query = next === 'pasien' ? '' : `?tab=${next}`;
-		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the path comes from resolve()
-		void goto(`${resolve('/app/programer/kelola-akses')}${query}`, {
-			replace: true,
-			reset: false
-		});
 	}
+	const box = 'block w-full rounded-field border border-line bg-white p-3';
 </script>
 
-<svelte:head><title>Kelola Akun Akses · Sigap-TB</title></svelte:head>
-
-<div class="mx-auto max-w-md md:max-w-2xl">
-	<PageHeader title="Kelola Akun Akses" back={resolve('/app/programer/profil')} />
-
-	<div class="mt-4">
-		<Tabs label="Jenis akun" tabs={TABS} bind:value={tab} onchange={changed} />
-	</div>
-
-	<div class="relative mt-5">
-		<input
-			type="search"
-			bind:value={search}
-			aria-label="Cari nama atau ID"
-			placeholder="Cari nama atau ID"
-			class="h-12 w-full rounded-field border border-line bg-white pr-11 pl-4 text-sm focus:border-primary focus:outline-none"
-		/>
-		<Search size={18} class="pointer-events-none absolute top-3.75 right-4 text-primary" />
-	</div>
-
-	<div class="mt-5 flex min-h-11 items-center justify-between gap-3">
-		<h2 class="font-semibold">Akun {label}</h2>
-		<a
-			href={tab === 'pasien'
-				? resolve('/app/programer/pasien/baru')
-				: resolve('/app/programer/kelola-akses/baru')}
-			class="flex h-11 shrink-0 items-center gap-1 rounded-full bg-primary px-4 text-sm font-semibold text-white transition active:scale-95"
-		>
-			<Plus size={16} />
-			{label}
-		</a>
-	</div>
-
-	<ul class="mt-3 grid gap-4">
-		{#each found as item, index (item.id)}
-			<li class="rise" style:animation-delay="{Math.min(index, 6) * 0.05}s">
-				<a
-					href={resolve('/app/programer/kelola-akses/[id]', { id: item.id })}
-					class="flex min-h-18 items-center gap-3 rounded-lg border border-line bg-white px-4 py-3 transition active:scale-[0.98] active:bg-primary-soft"
-				>
-					<span class="min-w-0 flex-1">
-						<span class="block text-xs text-muted">{item.id}</span>
-						<span class="block truncate font-semibold text-primary" title={item.name}>
-							{item.name}
-						</span>
-					</span>
-					{#if item.requested}
-						<span
-							class="shrink-0 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800"
-						>
-							Minta reset
-						</span>
-					{/if}
-					<ChevronRight size={18} class="shrink-0 text-primary" />
-				</a>
-			</li>
-		{:else}
-			<li
-				class="rounded-lg border border-dashed border-line px-3.5 py-6 text-center text-sm text-muted"
+<svelte:head><title>Kelola Akses · Sigap-TB</title></svelte:head>
+<div class="mx-auto max-w-xl space-y-4 pb-16">
+	<PageHeader title="Kelola Akses" back={resolve('/app/programer/profil')} />
+	<p class="text-sm text-muted">
+		{data.user.facility_name ?? 'Fasilitas Anda'} · Akun pasien dan laboran
+	</p>
+	{#if issued}
+		<section class="space-y-3 rounded-field border border-primary p-4">
+			<h2 class="font-semibold">Kata sandi sementara</h2>
+			<p>{query.data?.find((u) => u.id === issued?.user_id)?.username ?? issued.user_id}</p>
+			<code class="break-all">{issued.temporary_password}</code>
+			<Button
+				onclick={() => {
+					issued = undefined;
+					issue.reset();
+				}}
 			>
-				Akun tidak ditemukan.
-			</li>
-		{/each}
-	</ul>
+				Tutup
+			</Button>
+		</section>
+	{:else}
+		{#if issue.isError}<p role="alert">Permintaan gagal. Periksa data akun dan izin Anda.</p>{/if}
+		<details class="rounded-field border border-line p-3">
+			<summary class="cursor-pointer font-semibold text-primary">Tambah akun</summary>
+			<form class="mt-3 grid gap-3" onsubmit={create}>
+				<label>
+					Peran<select class={box} bind:value={role}>
+						<option value="laboran">Laboran</option><option value="pasien">Pasien</option>
+					</select>
+				</label>
+				{#if role === 'pasien'}
+					{#if patients.isError || !patients.data}<QueryState query={patients} />
+					{:else if !patients.data.length}<p>Belum ada pasien tanpa akun di fasilitas ini.</p>
+					{:else}
+						<label>
+							Pasien<select required class={box} name="patient_id" bind:value={patientId}>
+								<option value="" disabled>Pilih pasien</option>
+								{#each patients.data as person (person.id)}<option value={person.id}>
+										{person.name} · {person.medical_record_number ?? person.code}
+									</option>{/each}
+							</select>
+						</label>
+					{/if}
+				{:else}
+					<label>Nama lengkap<input class={box} name="full_name" required maxlength="150" /></label>
+				{/if}
+				<label>Username<input class={box} name="username" required maxlength="50" /></label>
+				<label>Email<input class={box} name="email" type="email" /></label>
+				<Button
+					disabled={issue.isPending || !data.user.cluster_id || (role === 'pasien' && !patient)}
+					type="submit"
+				>
+					Buat akun
+				</Button>
+			</form>
+		</details>
+		<input
+			aria-label="Cari akun"
+			placeholder="Cari nama atau username"
+			class={box}
+			bind:value={filter}
+		/>
+		{#if query.isError || !query.data}<QueryState {query} />{:else}
+			{#each query.data.filter((u) => (u.full_name + ' ' + u.username)
+					.toLowerCase()
+					.includes(filter.toLowerCase())) as user (user.id)}
+				<section class="space-y-2 rounded-field border border-line p-4">
+					<h2 class="font-semibold">{user.full_name}</h2>
+					<p class="text-sm">
+						{user.username} · {user.role} · {user.is_active ? 'Aktif' : 'Nonaktif'}
+					</p>
+					{#if selected?.id === user.id}
+						<p>Atur ulang kata sandi {user.username} dan akhiri sesi aktifnya?</p>
+						<Button
+							disabled={issue.isPending}
+							onclick={() =>
+								issue.mutate(user.id, {
+									onSuccess: (r) => {
+										issued = r;
+										selected = undefined;
+									}
+								})}
+						>
+							Konfirmasi
+						</Button>
+						<Button variant="outline" onclick={() => (selected = undefined)}>Batal</Button>
+					{:else}<button class="font-medium text-primary" onclick={() => (selected = user)}>
+							Atur ulang kata sandi
+						</button>{/if}
+				</section>
+			{:else}<p>Tidak ada akun yang cocok.</p>{/each}
+		{/if}{/if}
 </div>
-
-<style>
-	@media (prefers-reduced-motion: no-preference) {
-		.rise {
-			animation: rise 0.35s ease-out backwards;
-		}
-	}
-</style>

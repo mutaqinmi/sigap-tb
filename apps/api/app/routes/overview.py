@@ -97,11 +97,6 @@ def mark_read(notification_id: UUID, db: DB, user: Actor):
     return row
 
 
-class AdminHome(BaseModel):
-    role: Literal["admin"]
-    active_users: int
-
-
 class LabHome(BaseModel):
     role: Literal["laboran"]
     counts: dict[str, int]
@@ -138,16 +133,11 @@ class PatientHome(BaseModel):
 @router.get("/dashboard")
 def dashboard(
     db: DB, user: Actor, patient_id: UUID | None = None
-) -> AdminHome | LabHome | StaffHome | PatientHome:
+) -> LabHome | StaffHome | PatientHome:
     now = datetime.now(WIB)
     role = user.role.value
     if user.role == UserRole.admin:
-        return AdminHome(
-            role=role,
-            active_users=db.scalar(
-                select(func.count(User.id)).where(User.is_active, User.deleted_at.is_(None))
-            ),
-        )
+        raise HTTPException(403, "Unsupported role")
     if user.role == UserRole.lab_technician:
         scope = (Specimen.examining_cluster_id == user.cluster_id, Specimen.deleted_at.is_(None))
         counts = db.execute(

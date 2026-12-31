@@ -9,18 +9,7 @@ const filled = (message: string) => z.string().trim().min(1, message);
 // Checked even while other fields are still wrong, so all messages show at once
 const always = () => true;
 
-const patient = {
-	nik: z
-		.string()
-		.trim()
-		.min(1, 'NIK wajib diisi.')
-		.regex(/^\d{16}$/, 'NIK harus 16 angka.'),
-	phone: filled('Nomor HP wajib diisi.').regex(
-		/^(\+62|0)8\d{7,11}$/,
-		'Contoh nomor HP: 081234567890.'
-	)
-};
-
+const patient = { patientCode: filled('Pilih pasien dari daftar.') };
 const screening = {
 	diabetes: choice(ANSWERS),
 	hiv: choice(ANSWERS),
@@ -42,7 +31,7 @@ const lab = {
 	date: filled('Tanggal pengambilan wajib diisi.'),
 	time: filled('Waktu pengambilan wajib diisi.'),
 	storage: z.string().default('room'),
-	facility: filled('Faskes pemeriksa wajib dipilih.'),
+
 	notes: z.string().max(300, 'Catatan maksimal 300 huruf.')
 };
 

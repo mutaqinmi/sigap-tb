@@ -53,15 +53,14 @@
 					</span>
 				</a>
 				<!-- eslint-enable svelte/no-navigation-without-resolve -->
-				{#if !data.companion}
-					<a href={resolve('/auth/password')} class={row}>
-						<Lock size={20} />
-						<span class="flex-1">Ubah Kata Sandi</span>
-						<span class="flex size-[26px] items-center justify-center rounded-full bg-white">
-							<ArrowRight size={14} />
-						</span>
-					</a>
-				{/if}
+
+				<a href={resolve('/auth/password')} class={row}>
+					<Lock size={20} />
+					<span class="flex-1">Ubah Kata Sandi</span>
+					<span class="flex size-[26px] items-center justify-center rounded-full bg-white">
+						<ArrowRight size={14} />
+					</span>
+				</a>
 			</nav>
 
 			<form

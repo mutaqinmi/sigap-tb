@@ -17,6 +17,12 @@
 	<div class="mx-auto max-w-md space-y-4">
 		<PageHeader title="Spesimen" back={resolve('/app/laboran')} />
 		<h2 class="text-xl font-semibold">{data.qr_code}</h2>
+		<a
+			class="block font-semibold text-primary underline"
+			href={resolve('/app/laboran/sampel/[code]', { code: data.qr_code })}
+		>
+			Buka detail spesimen
+		</a>
 		<p>Status {data.status.replaceAll('_', ' ')}</p>
 
 		{#if receive.isError}<p role="alert">

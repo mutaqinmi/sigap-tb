@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { Bell } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
-	import { page } from '$app/state';
+
 	import avatar from '#lib/assets/patient/avatar.png';
 	import HealthBanner from '#lib/components/patient/HealthBanner.svelte';
 	import MedicationCard from '#lib/components/patient/MedicationCard.svelte';
@@ -15,8 +15,6 @@
 	let { data: route }: PageProps = $props();
 	const query = createQuery(() => patientHome(route.user));
 	const data = $derived(query.data!);
-
-	const companion = $derived(page.data.companion === true);
 </script>
 
 {#if query.isError || !query.data}<QueryState {query} />{:else}
@@ -28,13 +26,6 @@
 			<div class="min-w-0 flex-1">
 				<div class="flex items-center gap-2">
 					<h1 class="truncate text-base leading-6 font-semibold">{data.user.full_name}</h1>
-					{#if companion}
-						<span
-							class="shrink-0 rounded-full border border-[#f5c26b] px-2 text-[10px] leading-4 font-medium text-[#b7791f]"
-						>
-							Pendamping
-						</span>
-					{/if}
 				</div>
 				<p class="text-xs font-medium text-muted">{data.diagnosis}</p>
 			</div>
@@ -57,7 +48,7 @@
 		{/if}
 
 		<div class="rise mt-5" style:animation-delay="0.12s">
-			<Panel title={companion ? 'Jadwal Minum Obat Pasien' : 'Jadwal Minum Obat'}>
+			<Panel title="Jadwal Minum Obat">
 				{#each data.medications as item (item.id)}
 					<MedicationCard {...item} />
 				{:else}<p class="p-2 text-sm text-muted">Tidak ada jadwal obat hari ini.</p>{/each}
@@ -66,7 +57,7 @@
 		</div>
 
 		<div class="rise mt-5" style:animation-delay="0.18s">
-			<Panel title={companion ? 'Jadwal Pasien ke Faskes' : 'Jadwal ke Faskes'}>
+			<Panel title="Jadwal ke Faskes">
 				<ul class="grid gap-4">
 					{#each data.visits as visit (visit.id)}
 						<li><VisitCard {...visit} /></li>

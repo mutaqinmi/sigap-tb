@@ -13,8 +13,8 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			// Room for the 5 MB lab result file, the default limit is only 512 KB
-			adapter: adapter({ serverOptions: { maxRequestBodySize: 6 * 1024 * 1024 } })
+			adapter: adapter({ serverOptions: { maxRequestBodySize: 11 * 1024 * 1024 } })
 		})
 	],
-	envDir: '../../',
+	envDir: '../../'
 });

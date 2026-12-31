@@ -27,3 +27,12 @@ export async function readApi<P extends ReadPath>(
 	});
 	return (await api.get<Result<P>>(target + query, { signal })).data;
 }
+
+export async function allPages<T>(load: (query: string) => Promise<T[]>) {
+	const rows: T[] = [];
+	for (;;) {
+		const batch = await load('?limit=100&offset=' + rows.length);
+		rows.push(...batch);
+		if (batch.length < 100) return rows;
+	}
+}

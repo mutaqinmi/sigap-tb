@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 router = APIRouter(tags=["accounts"])
-Admin = Annotated[User, Depends(require_roles(UserRole.admin))]
+Programer = Annotated[User, Depends(require_roles(UserRole.tb_programmer))]
 DB = Annotated[Session, Depends(get_db)]
 
 
@@ -29,7 +29,7 @@ class PasswordResetResponse(BaseModel):
 
 class UserCreate(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    role: Literal[UserRole.patient, UserRole.caregiver, UserRole.lab_technician]
+    role: Literal[UserRole.patient, UserRole.lab_technician]
     username: str = Field(min_length=1, max_length=50)
     full_name: str = Field(min_length=1, max_length=150)
     cluster_id: UUID
@@ -57,17 +57,34 @@ def change_password(payload: PasswordChange, db: DB, user: Annotated[User, Depen
     db.commit()
 
 
+def managed_users(programer: User):
+    """A legacy patient account may have a facility only on its patient record."""
+    if programer.cluster_id is None:
+        raise HTTPException(403, "Facility required")
+    linked = select(Patient.id).where(Patient.user_id == User.id)
+    local = linked.where(Patient.cluster_id == programer.cluster_id, Patient.deleted_at.is_(None))
+    same = User.cluster_id == programer.cluster_id
+    return select(User).where(
+        User.deleted_at.is_(None),
+        ((User.role == UserRole.lab_technician) & same)
+        | (
+            (User.role == UserRole.patient)
+            & ((same & ~linked.exists()) | ((same | User.cluster_id.is_(None)) & local.exists()))
+        ),
+    )
+
+
 @router.get("/users", response_model=list[UserDetail])
 def users(
     db: DB,
-    admin: Admin,
+    programer: Programer,
     role: UserRole | None = None,
     cluster_id: UUID | None = None,
     search: str = "",
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ):
-    stmt = select(User).where(User.deleted_at.is_(None))
+    stmt = managed_users(programer)
     if role:
         stmt = stmt.where(User.role == role)
     if cluster_id:
@@ -81,15 +98,15 @@ def users(
 
 
 @router.get("/users/{user_id}", response_model=UserDetail)
-def account(user_id: UUID, db: DB, admin: Admin):
-    user = db.get(User, user_id)
-    if not user or user.deleted_at:
+def account(user_id: UUID, db: DB, programer: Programer):
+    user = db.scalar(managed_users(programer).where(User.id == user_id))
+    if not user:
         raise HTTPException(404, "User not found")
     return user
 
 
-def issue_password(db, user, admin, response, patient=None):
-    throttle(f"issue:{admin.id}")
+def issue_password(db, user, programer, response, patient=None):
+    throttle(f"issue:{programer.id}")
     password = token_urlsafe(18)
     user.hashed_password = hasher.hash(password)
     user.must_change_password = True
@@ -97,7 +114,7 @@ def issue_password(db, user, admin, response, patient=None):
     if patient:
         patient.user_id = user.id
     user.session_version += 1
-    audit(db, admin, user, "temporary_password_issued")
+    audit(db, programer, user, "temporary_password_issued")
     db.commit()
     response.headers["Cache-Control"] = "no-store"
     return PasswordResetResponse(temporary_password=password, user_id=user.id)
@@ -105,38 +122,35 @@ def issue_password(db, user, admin, response, patient=None):
 
 @router.post("/users", status_code=201)
 def create_account(
-    payload: UserCreate, db: DB, admin: Admin, response: Response
+    payload: UserCreate, db: DB, programer: Programer, response: Response
 ) -> PasswordResetResponse:
+    if payload.cluster_id != programer.cluster_id:
+        raise HTTPException(403, "Outside facility")
+    if (payload.role == UserRole.patient) != bool(payload.patient_id):
+        raise HTTPException(422, "Only patient accounts require a patient record")
     if not db.get(Cluster, payload.cluster_id):
         raise HTTPException(404, "Facility not found")
     user = User(
         **payload.model_dump(exclude={"patient_id"}),
-        is_caregiver=payload.role == UserRole.caregiver,
+        is_caregiver=False,
     )
     patient = None
     if payload.patient_id:
         patient = db.get(Patient, payload.patient_id, with_for_update=True)
-        if (
-            payload.role != UserRole.patient
-            or not patient
-            or patient.deleted_at
-            or patient.cluster_id != payload.cluster_id
-        ):
+        if not patient or patient.deleted_at or patient.cluster_id != payload.cluster_id:
             raise HTTPException(404, "Patient not found")
         if patient.user_id:
             raise HTTPException(409, "Already linked")
 
     db.add(user)
-    return issue_password(db, user, admin, response, patient)
+    return issue_password(db, user, programer, response, patient)
 
 
 @router.post("/users/{user_id}/reset-password")
 def reset_password(
-    user_id: UUID, db: DB, admin: Admin, response: Response
+    user_id: UUID, db: DB, programer: Programer, response: Response
 ) -> PasswordResetResponse:
-    user = db.get(User, user_id, with_for_update=True)
-    if not user or user.deleted_at:
+    user = db.scalar(managed_users(programer).where(User.id == user_id).with_for_update())
+    if not user:
         raise HTTPException(404, "User not found")
-    if user.role not in (UserRole.patient, UserRole.lab_technician, UserRole.caregiver):
-        raise HTTPException(403, "Restricted account")
-    return issue_password(db, user, admin, response)
+    return issue_password(db, user, programer, response)

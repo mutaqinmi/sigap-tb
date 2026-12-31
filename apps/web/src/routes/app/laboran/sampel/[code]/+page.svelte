@@ -1,99 +1,61 @@
 <script lang="ts">
-	import { ArrowLeft } from '@lucide/svelte';
-	import { prefersReducedMotion } from 'svelte/motion';
-	import { fade } from 'svelte/transition';
-	import { enhance } from '$app/forms';
+	import { createQuery } from '@tanstack/svelte-query';
 	import { resolve } from '$app/paths';
-	import BottomBar from '#lib/components/BottomBar.svelte';
-	import Button from '#lib/components/Button.svelte';
-	import ResultForm from '#lib/components/ResultForm.svelte';
-	import SampleSummary from '#lib/components/SampleSummary.svelte';
-	import type { SpecimenStatus } from '#lib/specimens.ts';
+	import { labRecord } from '#lib/queries/lab.ts';
+	import LabWorkflow from '#lib/components/LabWorkflow.svelte';
+	import QueryState from '#lib/components/QueryState.svelte';
+	import PageHeader from '#lib/components/staff/PageHeader.svelte';
+	import Panel from '#lib/components/patient/Panel.svelte';
 	import type { PageProps } from './$types';
-
-	let { data, form }: PageProps = $props();
-
-	let pending = $state(false);
-
-	const green = 'border-primary/60 text-primary';
-	const BADGES: Partial<Record<SpecimenStatus, [string, string]>> = {
-		layak: ['Menunggu Pemeriksaan', 'border-amber-400 text-amber-600'],
-		proses_uji: ['Proses Pemeriksaan', 'border-blue-400 text-blue-600'],
-		diuji: ['Pemeriksaan Selesai', green],
-		selesai: ['Hasil Keluar', green],
-		tidak_layak: ['Tidak Layak', 'border-red-400 text-red-700']
+	let { data, params }: PageProps = $props();
+	const query = createQuery(() => labRecord(data.user, params.code));
+	const events: Record<string, string> = {
+		collected: 'Spesimen dikumpulkan',
+		dispatched: 'Spesimen dikirim',
+		received: 'Spesimen diterima',
+		eligibility_checked: 'Kelayakan diperiksa',
+		recollection_requested: 'Pengambilan ulang diajukan',
+		testing_started: 'Pemeriksaan dimulai',
+		result_recorded: 'Hasil dicatat'
 	};
-
-	const badge = $derived(BADGES[data.specimen.status]!);
-	const next = $derived(
-		data.specimen.status === 'layak'
-			? { action: '?/process', label: 'Proses Pemeriksaan' }
-			: data.specimen.status === 'proses_uji'
-				? { action: '?/finish', label: 'Pemeriksaan Selesai' }
-				: null
-	);
-	const duration = $derived(prefersReducedMotion.current ? 0 : 250);
+	const stamp = (value: string) =>
+		new Date(value).toLocaleString('id-ID', {
+			dateStyle: 'medium',
+			timeStyle: 'short',
+			timeZone: 'Asia/Jakarta'
+		}) + ' WIB';
 </script>
 
-<svelte:head><title>Detail Sampel · Sigap-TB</title></svelte:head>
-
-<div class="mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col md:max-w-xl lg:max-w-2xl">
-	<header class="relative flex h-11 items-center justify-center">
-		<a
-			href={resolve('/app/laboran/sampel')}
-			aria-label="Kembali"
-			class="absolute left-0 flex size-11 items-center justify-center text-primary"
-		>
-			<ArrowLeft size={22} />
-		</a>
-		<h1 class="text-xl font-semibold">Detail Sampel</h1>
-	</header>
-
-	<div class="mt-2 mb-5 h-7" aria-live="polite">
-		{#key data.specimen.status}
-			<span
-				in:fade={{ duration }}
-				class={['inline-block rounded-full border px-3 py-1 text-xs font-semibold', badge[1]]}
-			>
-				{badge[0]}
-			</span>
-		{/key}
-	</div>
-
-	{#if data.specimen.status === 'diuji'}
-		<ResultForm
-			data={data.resultForm}
-			patientId={data.specimen.nik}
-			supervisors={data.supervisors}
-			today={data.today}
-			savedFile={data.savedFile}
-			username={data.user.username}
-		/>
-	{:else}
-		<div class="pb-6">
-			<SampleSummary specimen={data.specimen} />
-			{#if form && 'message' in form}
-				<p role="alert" class="mt-4 text-sm text-red-700">{form.message}</p>
-			{/if}
-		</div>
-	{/if}
-
-	{#if next}
-		<BottomBar>
-			<form
-				method="POST"
-				action={next.action}
-				class="w-full"
-				use:enhance={() => {
-					pending = true;
-					return async ({ update }) => {
-						await update();
-						pending = false;
-					};
-				}}
-			>
-				<Button type="submit" disabled={pending}>{next.label}</Button>
-			</form>
-		</BottomBar>
+<svelte:head><title>Detail Spesimen · Sigap-TB</title></svelte:head>
+<div class="mx-auto max-w-xl space-y-4 pb-14">
+	<PageHeader title="Detail Spesimen" back={resolve('/app/laboran/sampel')} />
+	{#if query.isError || !query.data}<QueryState {query} />{:else}
+		{@const item = query.data.item}
+		<Panel title={item.qr_code}>
+			<div class="grid gap-2 text-sm">
+				<p>
+					Pasien {query.data.patientCode} · {item.category ?? '—'} · {item.test_method?.toUpperCase() ??
+						'—'}
+				</p>
+				<p class="font-semibold text-primary">{item.status.replaceAll('_', ' ')}</p>
+				<p>Diambil {stamp(item.collected_at)}</p>
+				{#if item.storage_deadline_at}<p>
+						Batas penyimpanan {stamp(item.storage_deadline_at)}
+					</p>{/if}
+				{#if query.data.check.is_expired && item.status !== 'selesai'}<p class="text-red-700">
+						Batas penyimpanan terlewati.
+					</p>{/if}
+				{#if item.notes}<p>{item.notes}</p>{/if}
+			</div>
+		</Panel>
+		{#key item.id}<LabWorkflow record={query.data} />{/key}
+		<Panel title="Riwayat spesimen">
+			<ul class="divide-y divide-line">
+				{#each query.data.timeline as event, index (index)}<li class="py-2 text-sm">
+						<p>{events[event.action] ?? event.action.replaceAll('_', ' ')}</p>
+						<p class="text-xs text-muted">{stamp(event.created_at)}</p>
+					</li>{:else}<li>Belum ada riwayat.</li>{/each}
+			</ul>
+		</Panel>
 	{/if}
 </div>

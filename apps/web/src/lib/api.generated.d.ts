@@ -1413,16 +1413,6 @@ export interface components {
          * @enum {string}
          */
         AdherenceMonitoringStatus: "baik" | "kurang" | "tidak_patuh" | "tidak_diketahui";
-        /** AdminHome */
-        AdminHome: {
-            /** Active Users */
-            active_users: number;
-            /**
-             * Role
-             * @constant
-             */
-            role: "admin";
-        };
         /** AttachmentRead */
         AttachmentRead: {
             /**
@@ -3178,7 +3168,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "pasien" | "pendamping" | "laboran";
+            role: "pasien" | "laboran";
             /** Username */
             username: string;
         };
@@ -4967,7 +4957,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["AdminHome"] | components["schemas"]["LabHome"] | components["schemas"]["StaffHome"] | components["schemas"]["PatientHome"];
+                    "application/json": components["schemas"]["LabHome"] | components["schemas"]["StaffHome"] | components["schemas"]["PatientHome"];
                 };
             };
             /** @description Missing or expired credentials */
@@ -5732,6 +5722,7 @@ export interface operations {
     list_patients_api_v1_patients_get: {
         parameters: {
             query?: {
+                unlinked?: boolean;
                 search?: string;
                 clinical_status?: string | null;
                 limit?: number;

@@ -1,12 +1,22 @@
 import { error } from '@sveltejs/kit';
 import { requestApi } from '#lib/server/api.ts';
-import { endSession } from '#lib/server/dummy/session.ts';
+
 import { SPECIMEN_CODE } from '#lib/specimenCode.ts';
 import type { RequestHandler } from './$types';
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const routes: Record<string, string[]> = {
 	GET: [
+		'users',
+		'users/:id',
+		'facilities',
+		'specimens',
+		'specimens/:id/eligibility',
+		'specimens/:id/qrcode',
+		'specimens/:id/timeline',
+		'test-results',
+		'test-results/:id/attachments',
+		'test-results/:id/attachments/:id',
 		'clinic-sessions',
 		'dashboard',
 		'notifications',
@@ -23,7 +33,20 @@ const routes: Record<string, string[]> = {
 		'specimens/:id',
 		'specimens/:code'
 	],
+	PUT: ['reports/:id'],
 	POST: [
+		'users',
+		'users/:id/reset-password',
+		'agent/threads',
+		'agent/chat',
+		'specimens/registration',
+		'specimens/:id/eligibility',
+		'specimens/:id/recollection',
+		'specimens/:id/start-testing',
+		'test-results',
+		'test-results/:id/attachments',
+		'reports/drafts',
+		'reports/:id/submit',
 		'clinic-sessions',
 		'auth/logout',
 		'patients',
@@ -54,19 +77,37 @@ const proxy: RequestHandler = async ({ request, cookies, params, url }) => {
 	let body: unknown;
 	if (request.method !== 'GET') {
 		if (request.headers.get('origin') !== url.origin) error(403);
-		if (request.body) {
+		if (request.body && /^test-results\/[^/]+\/attachments$/.test(params.path)) {
+			const form = await request.formData();
+			const file = form.get('file');
+			if (
+				!(file instanceof File) ||
+				file.type !== 'application/pdf' ||
+				file.size > 10 * 1024 * 1024
+			)
+				error(400);
+			body = new FormData();
+			(body as FormData).append('file', file, 'result.pdf');
+		} else if (request.body) {
 			if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') error(415);
 			body = await request.json().catch(() => error(400));
 		}
 	}
-	const response = await requestApi(cookies, '/' + params.path + url.search, request.method, body);
+	const response = await requestApi(
+		cookies,
+		'/' + params.path + url.search,
+		request.method,
+		body,
+		request.headers.get('idempotency-key')
+	);
 	if (
 		(params.path === 'auth/logout' && (response.ok || response.status === 401)) ||
 		(params.path === 'auth/password' && response.ok)
 	) {
 		cookies.delete('access_token', { path: '/' });
-		endSession(cookies);
+		cookies.delete('demo_session', { path: '/' });
+		cookies.delete('demo_companion', { path: '/' });
 	}
 	return response;
 };
-export { proxy as GET, proxy as POST, proxy as PATCH };
+export { proxy as GET, proxy as POST, proxy as PUT, proxy as PATCH };

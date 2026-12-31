@@ -79,6 +79,20 @@ class Workflow(unittest.TestCase):
             )
             db.add(outsider)
             self.roles["outsider"] = outsider
+            for key, role in (("foreign_lab", UserRole.lab_technician), ("foreign_patient", UserRole.patient)):
+                foreign = User(
+                    username=str(uuid4()), role=role, full_name="Other",
+                    cluster_id=other.id, hashed_password="disabled",
+                )
+                db.add(foreign)
+                self.roles[key] = foreign
+            db.flush()
+            foreign_patient = Patient(
+                name="Other", cluster_id=other.id, user_id=self.roles["foreign_patient"].id
+            )
+            db.add(foreign_patient)
+            db.flush()
+            self.foreign_patient = str(foreign_patient.id)
             drug = Medication(name=str(uuid4()))
             db.add(drug)
             db.flush()
@@ -383,12 +397,34 @@ class Workflow(unittest.TestCase):
             self.call("agent/resume", resume)
             self.call("agent/resume", resume, 409)
 
+    def test_account_scope(self):
+        for role in ("pasien", "laboran", "admin", "pendamping", "dokter"):
+            self.as_role(role)
+            self.call("users", code=403)
+            self.call(f"users/{self.roles['laboran'].id}/reset-password", {}, 403)
+        self.as_role("programer")
+        ids = {u["id"] for u in self.call("users")}
+        self.assertEqual(ids, {str(self.roles[r].id) for r in ("pasien", "laboran")})
+        for role in ("programer", "dokter", "pendamping", "admin", "foreign_lab", "foreign_patient"):
+            path = f"users/{self.roles[role].id}"
+            self.call(path, code=404)
+            self.call(path + "/reset-password", {}, 404)
+        payload = dict(username=str(uuid4()), full_name="Fixture", cluster_id=self.facility)
+        for role in ("admin", "programer", "pendamping", "dokter", "pasien"):
+            self.call("users", dict(payload, role=role), 422)
+        other = str(self.roles["outsider"].cluster_id)
+        self.call("users", dict(payload, role="laboran", cluster_id=other), 403)
+        self.assertEqual(self.call("users?cluster_id=" + other), [])
+        self.call("users", dict(payload, role="pasien", patient_id=self.patient), 409)
+        self.call("users", dict(payload, role="pasien", patient_id=self.foreign_patient), 404)
+        self.call(f"users/{self.roles['pasien'].id}/reset-password", {})
+
     def test_reset(self):
-        self.as_role("admin")
+        self.as_role("programer")
         account = self.call(
             "users",
             dict(
-                role="pendamping",
+                role="laboran",
                 cluster_id=self.facility,
                 username=str(uuid4()),
                 full_name="fixture",
@@ -477,7 +513,7 @@ class Workflow(unittest.TestCase):
         self.call("patients/" + self.patient)
         self.as_role("outsider")
         self.call("patients/" + self.patient, code=404)
-        self.assertEqual(self.call("patients"), [])
+        self.assertEqual([p["id"] for p in self.call("patients")], [self.foreign_patient])
         self.as_role("laboran")
         self.call("patients/" + self.patient + "/treatments", code=403)
         self.as_role("dokter")
@@ -498,7 +534,8 @@ class Workflow(unittest.TestCase):
         self.call("patients/" + patient["id"], dict(clinical_status="fixture"), 422, "PATCH")
         self.as_role("pasien")
         self.call("patients/" + patient["id"], code=404)
-        self.as_role("admin")
+        self.as_role("programer")
+        self.assertEqual([p["id"] for p in self.call("patients?unlinked=true")], [patient["id"]])
         self.call(
             "users",
             dict(
@@ -510,3 +547,4 @@ class Workflow(unittest.TestCase):
             ),
             201,
         )
+        self.assertEqual(self.call("patients?unlinked=true"), [])

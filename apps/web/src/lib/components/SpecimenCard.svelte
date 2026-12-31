@@ -10,7 +10,9 @@
 	let { specimen, grouped = false }: Props = $props();
 
 	const status = $derived(statusOf(specimen));
-	const category = $derived(CATEGORIES.find((item) => item.value === specimen.category)?.label);
+	const category = $derived(
+		CATEGORIES.find((item) => item.value === specimen.category)?.label ?? 'Spesimen'
+	);
 	const href = $derived(
 		resolve(
 			needsCheck(specimen.status)
@@ -30,7 +32,7 @@
 		<SpecimenPot class="size-10" />
 	</span>
 	<span class="min-w-0 flex-1">
-		<span class="block font-semibold">{grouped ? category : specimen.nik}</span>
+		<span class="block font-semibold">{grouped ? category : specimen.patientCode}</span>
 		<span class="block text-xs font-medium text-muted">
 			{grouped ? specimen.code : `${category} · ${periodLabel(specimen)}`}
 		</span>

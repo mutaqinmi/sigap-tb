@@ -6,24 +6,39 @@ const base =
 	(API_URL || 'http://localhost:8000').replace(/\/+$/, '').replace(/\/api\/v1$/, '') + '/api/v1';
 
 // Only the session cookie belongs to FastAPI. Never put credentials on shared Axios defaults.
-export async function requestApi(cookies: Cookies, path: string, method = 'GET', body?: unknown) {
+export async function requestApi(
+	cookies: Cookies,
+	path: string,
+	method = 'GET',
+	body?: unknown,
+	key?: string | null
+) {
 	const token = cookies.get('access_token');
-	const headers =
+	const headers: Record<string, string> =
 		token && path !== '/auth/login' ? { cookie: 'access_token=' + encodeURIComponent(token) } : {};
+	if (key && (path === '/agent/chat' || path === '/specimens/registration'))
+		headers['Idempotency-Key'] = key;
 	const response = await axios
-		.request<string>({
+		.request<ArrayBuffer>({
 			url: base + path,
 			method,
 			headers,
 			data: body,
 			timeout: 15000,
 			maxRedirects: 0,
-			responseType: 'text',
+			responseType: 'arraybuffer',
 			validateStatus: () => true
 		})
 		.catch(() => error(503, 'Layanan tidak tersedia.'));
 	if (response.status >= 300 && response.status < 400) error(502);
-	const outgoing = new Headers({ 'content-type': 'application/json', 'cache-control': 'no-store' });
+	const mime = response.headers['content-type'];
+	const binary = mime === 'image/png' || mime === 'application/pdf';
+	const outgoing = new Headers({
+		'content-type': binary ? mime : 'application/json',
+		'cache-control': 'no-store'
+	});
+	if (mime === 'application/pdf')
+		outgoing.set('content-disposition', 'attachment; filename="hasil.pdf"');
 	if (path === '/auth/login' && response.status === 200) {
 		const cookie = response.headers['set-cookie']?.find((value) =>
 			value.startsWith('access_token=')

@@ -20,7 +20,6 @@ export const handle: Handle = async ({ event, resolve }) => {
 		url: { pathname: path }
 	} = event;
 	const inside = (prefix: string) => path === prefix || path.startsWith(prefix + '/');
-	if (!import.meta.env.DEV && inside('/auth/lupa-sandi/reset')) redirect(303, '/auth/lupa-sandi');
 	if (inside('/api/v1')) return resolve(event);
 	if (cookies.get('access_token')) {
 		const res = await requestApi(cookies, '/auth/me');

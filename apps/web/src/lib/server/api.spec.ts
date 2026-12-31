@@ -45,3 +45,28 @@ it('rejects invalid patient paths before sending credentials', async () => {
 	).rejects.toMatchObject({ status: 404 });
 	expect(get).not.toHaveBeenCalled();
 });
+
+it('passes retry keys only for registration and agent chat', async () => {
+	const request = vi
+		.spyOn(axios, 'request')
+		.mockResolvedValue({ data: '{}', status: 200, headers: {} });
+	for (const path of ['/specimens/registration', '/agent/chat', '/users']) {
+		await requestApi(cookies('abc'), path, 'POST', {}, 'retry-123');
+	}
+	expect(
+		request.mock.calls.map(([options]) => options.headers?.['Idempotency-Key'] as unknown)
+	).toEqual(['retry-123', 'retry-123', undefined]);
+});
+
+it.each(['image/png', 'application/pdf'])('relays private %s bytes unchanged', async (mime) => {
+	const bytes = new Uint8Array([0, 137, 255, 13, 10]);
+	vi.spyOn(axios, 'request').mockResolvedValue({
+		data: bytes.buffer,
+		status: 200,
+		headers: { 'content-type': mime }
+	});
+	const response = await requestApi(cookies('user'), '/file');
+	expect(response.headers.get('content-type')).toBe(mime);
+	expect(response.headers.get('cache-control')).toBe('no-store');
+	expect(new Uint8Array(await response.arrayBuffer())).toEqual(bytes);
+});

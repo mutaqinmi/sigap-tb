@@ -89,6 +89,7 @@ def commit_patient(db: Session) -> None:
 
 @router.get("", response_model=list[PatientListItem])
 def list_patients(
+    unlinked: bool = False,
     search: str = "",
     clinical_status: str | None = None,
     limit: int = Query(50, ge=1, le=100),
@@ -102,6 +103,9 @@ def list_patients(
     if user.cluster_id is None:
         raise HTTPException(403, "Facility required")
     stmt = stmt.where(Patient.cluster_id == user.cluster_id)
+    if unlinked:
+        require_role(user, {UserRole.tb_programmer})
+        stmt = stmt.where(Patient.user_id.is_(None))
     if search:
         stmt = stmt.where(
             Patient.name.icontains(search, autoescape=True)
