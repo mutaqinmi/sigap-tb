@@ -2,12 +2,18 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
+from sqlalchemy import select
+from core.agent.checkpoints import saved_turns
+from core.agent.intake import intake
+from core.agent.clinical import acknowledgement
 from core.databases.engine import get_db
 from core.databases.models import User, UserRole
 from core.databases.models.workflows import AgentThread
 from core.databases.schemas import Version
 from core.services.auth import current_user
-from core.services.complaints import SAFETY_MESSAGE, record_complaint
+from core.services.clinical import resume_review
+from core.services.complaints import SAFETY_MESSAGE, emergency, record_complaint
+from core.services.events import audit
 from core.services.patient_access import get_accessible_patient
 from fastapi import APIRouter, Depends, Header, HTTPException
 from langgraph.types import Command
@@ -33,7 +39,18 @@ class ThreadRead(ThreadCreate):
     version: int
 
 
+class ChatTurn(BaseModel):
+    message: str
+    reply: str
+
+
+class ComplaintHistory(BaseModel):
+    thread_id: UUID | None
+    turns: list[ChatTurn]
+
+
 class ChatRequest(BaseModel):
+    conversational: bool = False
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     message: str = Field(min_length=1, max_length=4000)
     thread_id: UUID
@@ -44,6 +61,9 @@ class ResumeRequest(Version):
     thread_id: UUID
     action_id: UUID
     decision: Literal["approve", "reject"]
+    expected_session_id: UUID | None = Field(
+        None, description="Required when approving an appointment"
+    )
 
 
 class Action(BaseModel):
@@ -101,6 +121,24 @@ def new_thread(payload: ThreadCreate, db: DB, user: Actor):
     return thread
 
 
+@agent_router.get("/complaint-history")
+def complaint_history(patient_id: UUID, db: DB, user: Actor) -> ComplaintHistory:
+    get_accessible_patient(db, patient_id, user)
+    row = db.scalar(
+        select(AgentThread)
+        .where(
+            AgentThread.owner_id == user.id,
+            AgentThread.patient_id == patient_id,
+            AgentThread.purpose == "complaint",
+            AgentThread.simulation.is_(False),
+            AgentThread.checkpoint.is_not(None),
+        )
+        .order_by(AgentThread.created_at.desc())
+        .limit(1)
+    )
+    return ComplaintHistory(thread_id=row.id if row else None, turns=saved_turns(row))
+
+
 def _extract_text(content) -> str:
     if isinstance(content, str):
         return content
@@ -141,16 +179,17 @@ def _format_graph_result(result: dict) -> dict:
 
 
 def invoke_graph(thread, command):
-    from core.agent.graph import graph
+    from core.agent.checkpoints import run_graph
+    from core.agent.graph import builder
 
-    return graph.invoke(command, config={"configurable": {"thread_id": str(thread.id)}})
+    return run_graph(builder, thread, command)
 
 
 def invoke(db, thread, command):
     try:
         result = invoke_graph(thread, command)
         data = _format_graph_result(result)
-    except Exception:
+    except Exception:  # noqa: BLE001 - fail closed at the provider boundary
         raise HTTPException(503, "Agent unavailable") from None
     thread.version += 1
     thread.action_id = None
@@ -179,6 +218,16 @@ def invoke(db, thread, command):
         simulation=thread.simulation,
         sources=[r["source"] for r in result.get("citations") or []],
     )
+    if thread.purpose == "guideline":
+        audit(
+            db,
+            db.get(User, thread.owner_id),
+            thread,
+            "guideline_response",
+            status=reply.status,
+            evidence=[r["id"] for r in result.get("citations") or []],
+            action_id=str(thread.action_id) if thread.action_id else None,
+        )
     db.commit()
     return reply
 
@@ -191,8 +240,19 @@ def chat_agent(
     key: str | None = Header(None, alias="Idempotency-Key", min_length=1, max_length=128),
 ) -> Reply:
     thread, patient = owned(db, user, payload.thread_id)
+    if thread.purpose != "complaint" and emergency(payload.message):
+        return Reply(
+            status="completed",
+            simulation=thread.simulation,
+            version=thread.version,
+            route="emergency",
+            needs_human_review=True,
+            reply=SAFETY_MESSAGE,
+        )
     if thread.action_id:
-        raise HTTPException(409, "Pending review")
+        if not thread.expires_at or thread.expires_at > datetime.now(UTC):
+            raise HTTPException(409, "Pending review")
+        thread.checkpoint = thread.expires_at = thread.action_id = None
     if thread.purpose == "complaint":
         if thread.simulation:
             return Reply(
@@ -200,6 +260,31 @@ def chat_agent(
             )
         if not key:
             raise HTTPException(422, "Idempotency-Key required")
+        if payload.conversational:
+            if any(turn["key"] == key for turn in saved_turns(thread)):
+                raise HTTPException(409, "Message already received")
+            result = intake(db, thread, patient, payload.message, key)
+            complaint = None
+            if result["submit"]:
+                assessment = {
+                    "intake": result["intake"],
+                    "summary": result["intake"]["summary"],
+                    "outcome": "emergency" if result["urgent"] else "review",
+                }
+                complaint = record_complaint(
+                    db, user, patient, result["content"], key, thread.id, assessment=assessment
+                )
+            thread.version += 1
+            db.commit()
+            return Reply(
+                status="completed",
+                simulation=False,
+                version=thread.version,
+                complaint_id=complaint.id if complaint else None,
+                reply=result["reply"],
+                route="emergency" if result["urgent"] else "complaint",
+                needs_human_review=result["submit"],
+            )
         complaint = record_complaint(db, user, patient, payload.message, key, thread.id)
         thread.version += 1
         db.commit()
@@ -208,7 +293,8 @@ def chat_agent(
             simulation=False,
             version=thread.version,
             complaint_id=complaint.id,
-            reply="Keluhan diterima. " + SAFETY_MESSAGE,
+            reply=acknowledgement(payload.message),
+            route="emergency" if emergency(payload.message) else "complaint",
             needs_human_review=True,
         )
     return invoke(
@@ -223,6 +309,24 @@ def chat_agent(
 
 @agent_router.post("/resume")
 def resume_agent(payload: ResumeRequest, db: DB, user: Actor) -> Reply:
+    review = resume_review(db, user, payload)
+    if review:
+        db.commit()
+        approved = {
+            "move_visit": "Jadwal kunjungan diubah.",
+            "book_visit": "Kunjungan dijadwalkan.",
+            "notify_health_worker": "Permintaan tindak lanjut dikirim.",
+        }
+        return Reply(
+            status="completed",
+            version=review.version,
+            simulation=False,
+            complaint_id=review.complaint_id,
+            route="clinical_review",
+            reply=approved[review.assessment["proposal"]]
+            if review.status == "approved"
+            else "Usulan ditolak.",
+        )
     thread, _ = owned(db, user, payload.thread_id)
     if thread.simulation or thread.purpose != "guideline":
         raise HTTPException(403, "Action not allowed")
@@ -233,4 +337,12 @@ def resume_agent(payload: ResumeRequest, db: DB, user: Actor) -> Reply:
         or thread.expires_at <= datetime.now(UTC)
     ):
         raise HTTPException(409, "Expired or stale action")
+    audit(
+        db,
+        user,
+        thread,
+        "guideline_decision",
+        decision=payload.decision,
+        action_id=str(thread.action_id),
+    )
     return invoke(db, thread, Command(resume=payload.decision))

@@ -110,6 +110,7 @@ class Notification(Record, Base):
 
 
 class AgentThread(Record, Base):
+    checkpoint: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     __tablename__ = "agent_threads"
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     patient_id: Mapped[UUID | None] = mapped_column(ForeignKey("patients.id"))
@@ -118,3 +119,18 @@ class AgentThread(Record, Base):
     action_id: Mapped[UUID | None]
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     version: Mapped[int] = mapped_column(server_default="1")
+
+
+class ClinicalReview(Record, Base):
+    __tablename__ = "clinical_reviews"
+    complaint_id: Mapped[UUID] = mapped_column(
+        ForeignKey("complaints.id", ondelete="CASCADE"), unique=True
+    )
+    status: Mapped[str] = mapped_column(index=True, server_default="queued")
+    version: Mapped[int] = mapped_column(server_default="1")
+    action_id: Mapped[UUID | None] = mapped_column(unique=True)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    assessment: Mapped[dict | None] = mapped_column(JSON)
+    checkpoint: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    patient_facility: Mapped[UUID | None]
+    complaint_updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

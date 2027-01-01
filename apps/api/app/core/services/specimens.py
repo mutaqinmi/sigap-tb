@@ -81,7 +81,7 @@ def create_specimen(
     if (
         not user.cluster_id
         or patient.cluster_id != user.cluster_id
-        or specimen_data.examining_cluster_id != user.cluster_id
+        or specimen_data.origin_cluster_id != user.cluster_id
     ):
         raise HTTPException(404, "Patient or facility not found")
     facility = db.get(Cluster, specimen_data.examining_cluster_id)
@@ -126,7 +126,7 @@ def create_specimen(
     return specimen
 
 
-def get_specimen(db, identifier, user, lock=False):
+def get_specimen(db, identifier, user, lock=False, *, tracking=False):
     try:
         identifier = UUID(str(identifier))
     except ValueError:
@@ -136,9 +136,10 @@ def get_specimen(db, identifier, user, lock=False):
         if isinstance(identifier, UUID)
         else Specimen.qr_code == identifier
     )
-    stmt = select(Specimen).where(
-        condition, Specimen.deleted_at.is_(None), Specimen.examining_cluster_id == user.cluster_id
-    )
+    scope = Specimen.examining_cluster_id == user.cluster_id
+    if tracking and not lock:
+        scope |= Specimen.origin_cluster_id == user.cluster_id
+    stmt = select(Specimen).where(condition, Specimen.deleted_at.is_(None), scope)
     specimen = db.scalar(stmt.with_for_update() if lock else stmt)
     if not specimen or not user.cluster_id:
         raise HTTPException(404, "Specimen not found")

@@ -104,6 +104,209 @@
         "title": "AdherenceMonitoringStatus",
         "type": "string"
       },
+      "AppointmentProposal": {
+        "properties": {
+          "ends_at": {
+            "format": "date-time",
+            "title": "Ends At",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "pickup",
+              "follow_up"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "previous_end": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous End"
+          },
+          "previous_start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Start"
+          },
+          "session_id": {
+            "format": "uuid",
+            "title": "Session Id",
+            "type": "string"
+          },
+          "session_version": {
+            "title": "Session Version",
+            "type": "integer"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "title": "Starts At",
+            "type": "string"
+          },
+          "visit_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visit Id"
+          },
+          "visit_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visit Version"
+          }
+        },
+        "required": [
+          "session_id",
+          "session_version",
+          "starts_at",
+          "ends_at",
+          "kind"
+        ],
+        "title": "AppointmentProposal",
+        "type": "object"
+      },
+      "Assessment": {
+        "properties": {
+          "appointment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppointmentProposal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Reference"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "executed_visit_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executed Visit Id"
+          },
+          "intake": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntakeSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limitations": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Limitations",
+            "type": "array"
+          },
+          "outcome": {
+            "enum": [
+              "emergency",
+              "clarify",
+              "review",
+              "follow_up"
+            ],
+            "title": "Outcome",
+            "type": "string"
+          },
+          "proposal": {
+            "anyOf": [
+              {
+                "enum": [
+                  "notify_health_worker",
+                  "book_visit",
+                  "move_visit"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "tools": {
+            "items": {
+              "enum": [
+                "patient_context",
+                "screenings",
+                "lab_results",
+                "prescriptions",
+                "adherence",
+                "complaints",
+                "schedule",
+                "slots",
+                "guidelines",
+                "drug_information",
+                "interactions"
+              ],
+              "type": "string"
+            },
+            "title": "Tools",
+            "type": "array"
+          }
+        },
+        "required": [
+          "outcome",
+          "summary"
+        ],
+        "title": "Assessment",
+        "type": "object"
+      },
       "AttachmentRead": {
         "properties": {
           "created_at": {
@@ -492,6 +695,11 @@
       "ChatRequest": {
         "additionalProperties": false,
         "properties": {
+          "conversational": {
+            "default": false,
+            "title": "Conversational",
+            "type": "boolean"
+          },
           "message": {
             "maxLength": 4000,
             "minLength": 1,
@@ -509,6 +717,24 @@
           "thread_id"
         ],
         "title": "ChatRequest",
+        "type": "object"
+      },
+      "ChatTurn": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "reply": {
+            "title": "Reply",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "reply"
+        ],
+        "title": "ChatTurn",
         "type": "object"
       },
       "Chunk": {
@@ -568,6 +794,23 @@
         "title": "ComplaintCreate",
         "type": "object"
       },
+      "ComplaintDecision": {
+        "properties": {
+          "action": {
+            "enum": [
+              "periksa",
+              "darurat"
+            ],
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "ComplaintDecision",
+        "type": "object"
+      },
       "ComplaintEscalationCreate": {
         "properties": {
           "destination_facility": {
@@ -610,8 +853,47 @@
         "title": "ComplaintFollowUpCreate",
         "type": "object"
       },
+      "ComplaintHistory": {
+        "properties": {
+          "thread_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thread Id"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/ChatTurn"
+            },
+            "title": "Turns",
+            "type": "array"
+          }
+        },
+        "required": [
+          "thread_id",
+          "turns"
+        ],
+        "title": "ComplaintHistory",
+        "type": "object"
+      },
       "ComplaintRead": {
         "properties": {
+          "agent_review": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewRead"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "content": {
             "title": "Content",
             "type": "string"
@@ -682,6 +964,42 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "intake": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntakeSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "next_action": {
+            "anyOf": [
+              {
+                "enum": [
+                  "periksa",
+                  "darurat"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Action"
+          },
+          "patient_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patient Code"
           },
           "patient_id": {
             "format": "uuid",
@@ -1147,6 +1465,46 @@
         "title": "Event",
         "type": "object"
       },
+      "Excerpt": {
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "citation": {
+            "title": "Citation",
+            "type": "string"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "quote": {
+            "title": "Quote",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "citation",
+          "version",
+          "page",
+          "quote"
+        ],
+        "title": "Excerpt",
+        "type": "object"
+      },
       "ExistingPatient": {
         "additionalProperties": false,
         "properties": {
@@ -1313,6 +1671,32 @@
         "title": "IntakeConfirmationStatus",
         "type": "string"
       },
+      "IntakeSummary": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/Excerpt"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "generated": {
+            "title": "Generated",
+            "type": "boolean"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "summary",
+          "evidence",
+          "generated"
+        ],
+        "title": "IntakeSummary",
+        "type": "object"
+      },
       "LabHome": {
         "properties": {
           "counts": {
@@ -1363,6 +1747,25 @@
           "daily_limit"
         ],
         "title": "LabQuotaCreate",
+        "type": "object"
+      },
+      "LabReviewer": {
+        "properties": {
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "full_name"
+        ],
+        "title": "LabReviewer",
         "type": "object"
       },
       "LoginResponse": {
@@ -2689,6 +3092,41 @@
         "title": "RecollectionRequestCreate",
         "type": "object"
       },
+      "Reference": {
+        "properties": {
+          "chunk_id": {
+            "title": "Chunk Id",
+            "type": "string"
+          },
+          "citation": {
+            "title": "Citation",
+            "type": "string"
+          },
+          "page": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chunk_id",
+          "citation",
+          "version",
+          "page"
+        ],
+        "title": "Reference",
+        "type": "object"
+      },
       "Regimen": {
         "additionalProperties": false,
         "properties": {
@@ -3432,6 +3870,19 @@
             "title": "Decision",
             "type": "string"
           },
+          "expected_session_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required when approving an appointment",
+            "title": "Expected Session Id"
+          },
           "expected_version": {
             "minimum": 1.0,
             "title": "Expected Version",
@@ -3450,6 +3901,77 @@
           "decision"
         ],
         "title": "ResumeRequest",
+        "type": "object"
+      },
+      "ReviewRead": {
+        "properties": {
+          "action_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Action Id"
+          },
+          "assessment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Assessment"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "pending",
+              "complete",
+              "approved",
+              "rejected",
+              "stale",
+              "failed",
+              "expired"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "thread_id": {
+            "format": "uuid",
+            "title": "Thread Id",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "thread_id",
+          "version",
+          "status",
+          "action_id",
+          "expires_at",
+          "assessment"
+        ],
+        "title": "ReviewRead",
         "type": "object"
       },
       "Revision": {
@@ -4302,6 +4824,17 @@
               }
             ]
           },
+          "patient_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patient Code"
+          },
           "remaining_seconds": {
             "anyOf": [
               {
@@ -4312,6 +4845,13 @@
               }
             ],
             "title": "Remaining Seconds"
+          },
+          "reviewers": {
+            "items": {
+              "$ref": "#/components/schemas/LabReviewer"
+            },
+            "title": "Reviewers",
+            "type": "array"
           },
           "specimen": {
             "$ref": "#/components/schemas/SpecimenRead"
@@ -5895,6 +6435,114 @@
         ]
       }
     },
+    "/api/v1/agent/complaint-history": {
+      "get": {
+        "operationId": "complaint_history_api_v1_agent_complaint_history_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplaintHistory"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Missing or expired credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Insufficient permissions or disallowed origin"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Resource unavailable in the current scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Conflicting state, version, quota or duplicate"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Dependent service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Complaint History",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
     "/api/v1/agent/resume": {
       "post": {
         "operationId": "resume_agent_api_v1_agent_resume_post",
@@ -7470,6 +8118,124 @@
           }
         ],
         "summary": "Detail",
+        "tags": [
+          "complaints"
+        ]
+      }
+    },
+    "/api/v1/complaints/{complaint_id}/decision": {
+      "post": {
+        "operationId": "decide_complaint_api_v1_complaints__complaint_id__decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "complaint_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Complaint Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComplaintDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ComplaintRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Missing or expired credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Insufficient permissions or disallowed origin"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Resource unavailable in the current scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Conflicting state, version, quota or duplicate"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Dependent service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Decide Complaint",
         "tags": [
           "complaints"
         ]

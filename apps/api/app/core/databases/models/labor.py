@@ -19,6 +19,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
+from pgvector.sqlalchemy import Vector
 
 from .base import Base
 from .enums import (
@@ -133,6 +134,8 @@ class GuidelineDocument(Base):
 
 
 class GuidelineChunk(Base):
+    page: Mapped[int | None]
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(768))
     __tablename__ = "guideline_chunks"
     __table_args__ = (Index("ix_guideline_chunks_document", "document_id"),)
 

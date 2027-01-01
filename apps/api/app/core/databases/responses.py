@@ -2,8 +2,12 @@
 
 from datetime import date, datetime, time
 from uuid import UUID
+from typing import Literal
+from core.agent.intake import IntakeSummary
 
 from pydantic import BaseModel
+
+from core.services.clinical import ReviewRead
 
 from .models.enums import (
     ChangeRequestStatus,
@@ -58,7 +62,15 @@ class Batch(BaseModel):
     notes: str | None = None
 
 
+class ComplaintDecision(BaseModel):
+    action: Literal["periksa", "darurat"]
+
+
 class ComplaintRead(BaseModel):
+    patient_code: str | None = None
+    next_action: Literal["periksa", "darurat"] | None = None
+    intake: IntakeSummary | None = None
+    agent_review: ReviewRead | None = None
     id: UUID
     patient_id: UUID
     patient_name: str | None

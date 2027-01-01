@@ -26,7 +26,7 @@ from core.databases.models import (
 from core.services.events import audit
 from core.services.specimens import WIB
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 
@@ -307,8 +307,8 @@ def validate_result(db, specimen, data):
         reviewer = db.get(User, data.reviewer_id)
         if (
             not reviewer
-            or reviewer.role != UserRole.doctor
-            or reviewer.cluster_id != specimen.examining_cluster_id
+            or reviewer.role != UserRole.tb_programmer
+            or reviewer.cluster_id != (specimen.origin_cluster_id or specimen.examining_cluster_id)
             or not reviewer.is_active
             or reviewer.deleted_at
         ):
@@ -379,11 +379,25 @@ def create_report_draft(
             detail="A report already exists for this specimen",
         )
 
+    if result.result == TestResultStatus.invalid:
+        raise HTTPException(409, "Valid attempt required")
+    from core.agent.lab_report import draft_report
+    from core.databases.models.workflows import Attachment
+
+    pdf = None
+    if result.method == TestMethod.tcm:
+        pdf = db.scalar(
+            select(Attachment.content)
+            .where(Attachment.result_id == result.id)
+            .order_by(Attachment.created_at.desc(), Attachment.id)
+            .limit(1)
+        )
+
     report = TestReport(
         specimen_id=specimen.id,
         source_test_result_id=result.id,
         source_version=result.version,
-        ai_draft=f"{result.method.value}: {result.result.value}",
+        ai_draft=draft_report(result, pdf),
         patient_id=result.patient_id,
         exam_date=result.exam_date,
         exam_time=result.exam_time,
@@ -398,22 +412,38 @@ def create_report_draft(
         tested_at=result.tested_at,
         status=ReportStatus.draft,
     )
-    if result.result == TestResultStatus.invalid:
-        raise HTTPException(409, "Valid attempt required")
     db.add(report)
     db.commit()
     db.refresh(report)
     return report
 
 
+def visible_reports(user):
+    facility = require_facility(user)
+    stmt = select(TestReport).join(Specimen).where(Specimen.deleted_at.is_(None))
+    if user.role != UserRole.tb_programmer:
+        return stmt.where(Specimen.examining_cluster_id == facility)
+    # Older doctor assignments belong to the facility queue after the role change.
+    legacy = select(User.id).where(User.role == UserRole.doctor)
+    # Limit pending reviews to the assigned Programer or the facility queue.
+    return stmt.outerjoin(TestResult, TestResult.id == TestReport.source_test_result_id).where(
+        func.coalesce(Specimen.origin_cluster_id, Specimen.examining_cluster_id) == facility,
+        (TestReport.status == ReportStatus.final)
+        | (
+            (TestReport.status == ReportStatus.submitted)
+            & (
+                TestResult.reviewer_id.is_(None)
+                | (TestResult.reviewer_id == user.id)
+                | TestResult.reviewer_id.in_(legacy)
+            )
+        ),
+    )
+
+
 def scoped_report(db, report_id, user, lock=True):
-    report = db.get(TestReport, report_id, with_for_update=lock)
-    specimen = db.get(Specimen, report.specimen_id) if report else None
-    if (
-        not specimen
-        or specimen.deleted_at
-        or specimen.examining_cluster_id != require_facility(user)
-    ):
+    stmt = visible_reports(user).where(TestReport.id == report_id)
+    report = db.scalar(stmt.with_for_update(of=TestReport) if lock else stmt)
+    if report is None:
         raise HTTPException(404, "Report not found")
     return report
 
@@ -442,14 +472,8 @@ def transition(db, report_id, user, payload, action):
     else:
         if report.status != ReportStatus.submitted:
             raise HTTPException(409, "Submission required")
-        result = (
-            db.get(TestResult, report.source_test_result_id)
-            if report.source_test_result_id
-            else None
-        )
-        if report.submitted_by_id == user.id or (
-            result and result.reviewer_id not in (None, user.id)
-        ):
+        # scoped_report already checked the reviewer against the source result.
+        if report.submitted_by_id == user.id:
             raise HTTPException(403, "Unauthorized reviewer")
         if payload.decision == "approve":
             if not (payload.final_content or "").strip():
@@ -458,6 +482,7 @@ def transition(db, report_id, user, payload, action):
             report.approved_by_id = user.id
             report.approved_at = now
             report.final_content = payload.final_content.strip()
+            audit(db, user, db.get(Specimen, report.specimen_id), "report_final")
             from core.databases.models import Patient
             from core.databases.models.workflows import Notification
 

@@ -1,21 +1,26 @@
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
 from core.databases.engine import get_db
-from core.databases.models import User, UserRole
-from core.databases.models.workflows import Appointment, ClinicSession, Notification
+from core.databases.models import User
+from core.databases.models.workflows import Appointment, ClinicSession
 from core.databases.schemas import Version
 from core.services.auth import require_roles
 from core.services.events import audit
-from core.services.patient_access import get_accessible_patient
+from core.services.visits import (
+    book_appointment,
+    change_appointment,
+    lock_session,
+    reserved,
+    roles,
+)
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 router = APIRouter(tags=["visits"])
-roles = (UserRole.tb_programmer, UserRole.doctor)
 Staff = Annotated[User, Depends(require_roles(*roles))]
 DB = Annotated[Session, Depends(get_db)]
 Kind = Literal["pickup", "follow_up"]
@@ -64,27 +69,10 @@ class Visit(Book):
     ends_at: datetime
 
 
-def reserved(db, sid):
-    return db.scalar(
-        select(func.count())
-        .select_from(Appointment)
-        .where(Appointment.session_id == sid, Appointment.status != "cancelled")
-    )
-
-
 def session_read(db, row):
     data = SessionRead.model_validate(row, from_attributes=True)
     data.reserved = reserved(db, row.id)
     return data
-
-
-def lock_session(db, user, sid):
-    session = db.get(ClinicSession, sid, with_for_update=True)
-    if not session or session.cluster_id != user.cluster_id:
-        raise HTTPException(404, "Session not found")
-    if session.status != "open":
-        raise HTTPException(409, "Session cancelled")
-    return session
 
 
 def save_session(db, user, row, action):
@@ -167,52 +155,17 @@ def visit_read(row, session):
     )
 
 
-def available(db, s):
-    if s.ends_at <= datetime.now(UTC) or reserved(db, s.id) >= s.quota:
-        raise HTTPException(409, "Session unavailable")
-
-
 @router.post("/schedules", status_code=201)
 def book(payload: Book, db: DB, user: Staff) -> Visit:
-    patient = get_accessible_patient(db, payload.patient_id, user, staff_roles=roles)
-    session = lock_session(db, user, payload.session_id)
-    available(db, session)
-    row = Appointment(**payload.model_dump())
-    db.add(row)
-    db.flush()
-    audit(db, user, row, "booked")
-    if patient.user_id:
-        db.add(Notification(recipient_id=patient.user_id, event="visit_booked", subject_id=row.id))
+    row, session = book_appointment(db, user, **payload.model_dump())
     db.commit()
     return visit_read(row, session)
 
 
 def change_visit(db, user, schedule_id, payload, status):
-    sid = db.scalar(select(Appointment.session_id).where(Appointment.id == schedule_id))
-    if not sid:
-        raise HTTPException(404, "Appointment not found")
-    target = getattr(payload, "session_id", None) or sid
-    locked = {key: lock_session(db, user, key) for key in sorted({sid, target})}
-    row = db.get(Appointment, schedule_id, with_for_update=True)
-    get_accessible_patient(db, row.patient_id, user, staff_roles=roles)
-    if (
-        row.session_id != sid
-        or row.status != "scheduled"
-        or row.version != payload.expected_version
-    ):
-        raise HTTPException(409, "Visit changed")
-    if target != sid:
-        available(db, locked[target])
-        row.session_id = target
-    if status == "scheduled":
-        row.kind = payload.kind or row.kind
-    if status == "completed" and locked[sid].starts_at > datetime.now(UTC):
-        raise HTTPException(409, "Visit has not started")
-    row.status = status
-    row.version += 1
-    audit(db, user, row, status, version=row.version)
+    row, session = change_appointment(db, user, schedule_id, status, **payload.model_dump())
     db.commit()
-    return visit_read(row, locked[target])
+    return visit_read(row, session)
 
 
 @router.patch("/schedules/{schedule_id}")

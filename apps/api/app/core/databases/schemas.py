@@ -327,7 +327,14 @@ class SpecimenEligibilityCheckRead(BaseModel):
     checked_at: datetime
 
 
+class LabReviewer(BaseModel):
+    id: UUID
+    full_name: str
+
+
 class SpecimenEligibilityRead(BaseModel):
+    patient_code: str | None = None
+    reviewers: list[LabReviewer] = Field(default_factory=list)
     specimen: SpecimenRead
     is_expired: bool | None
     remaining_seconds: int | None

@@ -158,7 +158,7 @@ def dashboard(
         complaints = db.scalar(
             select(func.count(Complaint.id))
             .join(Patient)
-            .where(*scope, Complaint.triaged_at.is_(None))
+            .where(*scope, Complaint.triaged_at.is_(None), Complaint.follow_up_at.is_(None))
         )
         sessions = db.scalars(
             select(ClinicSession.id)

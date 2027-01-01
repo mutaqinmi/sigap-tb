@@ -7,6 +7,7 @@ from core.databases import responses
 from core.databases.engine import get_db
 from core.databases.models import (
     AuditLog,
+    Patient,
     Specimen,
     SpecimenEligibilityCheck,
     SpecimenStatus,
@@ -119,7 +120,7 @@ def get_specimen_route(
     user: User = Depends(current_lab_technician),
     db: Session = Depends(get_db),
 ) -> Specimen:
-    return get_specimen(db, specimen_id, user)
+    return get_specimen(db, specimen_id, user, tracking=True)
 
 
 @router.get("/{specimen_id}/eligibility", response_model=SpecimenEligibilityRead)
@@ -131,7 +132,22 @@ def get_specimen_eligibility_route(
     specimen = get_specimen(db, specimen_id, user)
     if specimen.examining_cluster_id != user.cluster_id:
         raise HTTPException(status_code=404, detail="Specimen not found")
-    return assessment(db, specimen)
+    data = assessment(db, specimen)
+    # The receiving lab only needs a patient code and the origin's review contacts.
+    data["patient_code"] = db.scalar(
+        select(Patient.code).where(Patient.id == specimen.patient_id, Patient.deleted_at.is_(None))
+    )
+    data["reviewers"] = db.execute(
+        select(User.id, User.full_name)
+        .where(
+            User.cluster_id == (specimen.origin_cluster_id or specimen.examining_cluster_id),
+            User.role == UserRole.tb_programmer,
+            User.is_active.is_(True),
+            User.deleted_at.is_(None),
+        )
+        .order_by(User.full_name, User.id)
+    ).mappings().all()
+    return data
 
 
 @router.post("/{specimen_id}/eligibility", response_model=SpecimenEligibilityRead)
@@ -213,7 +229,7 @@ def qr(
     db: Session = Depends(get_db),
     user: User = Depends(current_lab_technician),
 ):
-    specimen = get_specimen(db, specimen_id, user)
+    specimen = get_specimen(db, specimen_id, user, tracking=True)
     output = BytesIO()
     qrcode.make(specimen.qr_code).save(output, format="PNG")
     return Response(output.getvalue(), media_type="image/png")
@@ -234,7 +250,7 @@ def timeline(
         require_roles(UserRole.doctor, UserRole.tb_programmer, UserRole.lab_technician)
     ),
 ) -> list[Event]:
-    get_specimen(db, specimen_id, user)
+    get_specimen(db, specimen_id, user, tracking=True)
     events = db.scalars(
         select(AuditLog)
         .where(AuditLog.table_name == "specimens", AuditLog.record_id == str(specimen_id))

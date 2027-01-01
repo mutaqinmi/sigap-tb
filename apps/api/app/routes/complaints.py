@@ -18,9 +18,11 @@ from core.databases.schemas import (
     ComplaintFollowUpCreate,
     ComplaintTriageCreate,
 )
+from core.databases.models.workflows import ClinicalReview
 from core.services.events import audit
+from core.services.clinical import plan_check, requested_check, review_for_staff
 from core.services.auth import current_user, require_roles
-from core.services.complaints import SAFETY_MESSAGE, record_complaint
+from core.services.complaints import SAFETY_MESSAGE, record_complaint, notify_staff
 from core.services.patient_access import get_accessible_patient
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from sqlalchemy import select
@@ -39,7 +41,7 @@ def get_complaint_for_user(
     user: User,
     write: bool = False,
 ) -> tuple[Complaint, Patient]:
-    complaint = db.get(Complaint, complaint_id, with_for_update=write)
+    complaint = db.get(Complaint, complaint_id, with_for_update=write, populate_existing=write)
     if complaint is None:
         raise HTTPException(status_code=404, detail="Complaint not found")
     patient = get_accessible_patient(
@@ -54,11 +56,13 @@ def serialize_complaint(item: Complaint, patient: Patient | None = None) -> dict
     return {
         "id": str(item.id),
         "patient_id": str(item.patient_id),
+        "patient_code": patient.code if patient else None,
+        "next_action": item.proposal if item.proposal in ("periksa", "darurat") else None,
         "patient_name": patient.name if patient is not None else None,
         "source": item.source,
         "thread_id": item.thread_id,
         "reported_by_id": item.reported_by_id,
-        "review_status": "validated" if item.triaged_at else "pending",
+        "review_status": "validated" if item.triaged_at or item.follow_up_at else "pending",
         "safety_message": SAFETY_MESSAGE,
         "content": item.content,
         "status": item.status.value,
@@ -111,10 +115,20 @@ def list_complaints(
     db: Session = Depends(get_db),
     user: User = Depends(require_roles(UserRole.tb_programmer, UserRole.doctor)),
 ) -> list[dict]:
-    stmt = select(Complaint).join(Patient, Patient.id == Complaint.patient_id)
+    stmt = (
+        select(Complaint, Patient, ClinicalReview.assessment)
+        .join(Patient, Patient.id == Complaint.patient_id)
+        .outerjoin(
+            ClinicalReview,
+            (ClinicalReview.complaint_id == Complaint.id)
+            & (ClinicalReview.patient_facility == user.cluster_id),
+        )
+    )
     if reviewed is not None:
         stmt = stmt.where(
-            Complaint.triaged_at.is_not(None) if reviewed else Complaint.triaged_at.is_(None)
+            (Complaint.triaged_at.is_not(None) | Complaint.follow_up_at.is_not(None))
+            if reviewed
+            else (Complaint.triaged_at.is_(None) & Complaint.follow_up_at.is_(None))
         )
     if patient_id is not None:
         stmt = stmt.where(Complaint.patient_id == patient_id)
@@ -130,8 +144,62 @@ def list_complaints(
         .limit(limit)
         .offset(offset)
     )
-    complaints = db.scalars(stmt).all()
-    return [serialize_complaint(item, db.get(Patient, item.patient_id)) for item in complaints]
+    return [
+        dict(serialize_complaint(item, patient), intake=(assessment or {}).get("intake"))
+        for item, patient, assessment in db.execute(stmt)
+    ]
+
+
+@router.post(
+    "/{complaint_id}/decision",
+    response_model=responses.ComplaintRead,
+    response_model_exclude_unset=True,
+)
+def decide_complaint(
+    complaint_id: UUID,
+    payload: responses.ComplaintDecision,
+    db: Session = Depends(get_db),
+    user: User = Depends(require_roles(UserRole.tb_programmer)),
+) -> dict:
+    review = None
+    if payload.action == "periksa":
+        get_complaint_for_user(db, complaint_id, user)
+        review = db.scalar(
+            select(ClinicalReview)
+            .where(ClinicalReview.complaint_id == complaint_id)
+            .with_for_update()
+        )
+    complaint, patient = get_complaint_for_user(db, complaint_id, user, True)
+    recover = (
+        payload.action == "periksa"
+        and requested_check(complaint)
+        and review is not None
+        and review.status == "queued"
+    )
+    if complaint.status != ComplaintStatus.new and not recover:
+        raise HTTPException(409, "Complaint already reviewed")
+    if review and review.status == "pending" and (review.assessment or {}).get("appointment"):
+        current = review_for_staff(db, user, complaint)
+        if current and current.status == "pending":
+            raise HTTPException(409, "Review the existing appointment first")
+    complaint.proposal = payload.action
+    if payload.action == "periksa":
+        if not recover:
+            complaint.follow_up_at = datetime.now(timezone.utc)
+            complaint.follow_up_by_id = user.id
+            complaint.status = ComplaintStatus.follow_up
+        plan_check(db, user, complaint, patient, review)
+    else:
+        complaint.triage_level = ComplaintTriageLevel.emergency
+        complaint.triage_by_id = user.id
+        complaint.triaged_at = datetime.now(timezone.utc)
+        complaint.status = ComplaintStatus.triaged
+        notify_staff(db, patient, complaint, "complaint_emergency_marked")
+    audit(db, user, complaint, "recover_periksa" if recover else payload.action)
+    db.commit()
+    result = serialize_complaint(complaint, patient)
+    result["agent_review"] = review_for_staff(db, user, complaint)
+    return result
 
 
 @router.post(
@@ -218,6 +286,11 @@ def detail(
 ) -> dict:
     row, patient = get_complaint_for_user(db, complaint_id, user)
     result = serialize_complaint(row, patient)
+    review = review_for_staff(db, user, row)
+    if review:
+        result["agent_review"] = review
+        if review.assessment:
+            result["intake"] = review.assessment.intake
     if user.role in (UserRole.patient, UserRole.caregiver):
         for field in (
             "triage_notes",

@@ -1,22 +1,27 @@
-import os
+"""Import selected PDFs sequentially. Each file commits as one inactive version."""
+
+import argparse
+import hashlib
 import sys
-from pathlib import Path
 import time
+from pathlib import Path
 
-sys.path.append(str(Path(__file__).resolve().parent.parent))
+API_DIR = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(API_DIR / "app"))
 
-from pypdf import PdfReader
-from langchain_text_splitters import RecursiveCharacterTextSplitter
+from core.agent.retriever import EMBEDDING_MODEL, embedder
+from core.databases.engine import SessionLocal
+from core.databases.models import GuidelineChunk, GuidelineDocument
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_google_genai._common import GoogleGenerativeAIError
-from sqlalchemy import delete
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from pypdf import PdfReader
+from sqlalchemy import select
 
-from app.core.databases.engine import SessionLocal
-from app.core.databases.models.guideline import GuidelineChunk
+DATA_DIR = API_DIR / "data" / "raw"
+BATCH_SIZE = 20
 
-EMBEDDING_MODEL = "models/gemini-embedding-2"
-DATA_DIR = Path(__file__).resolve().parent.parent / "data" / "raw"
-
+# Comment out any PDF to skip it. Existing database entries are left alone.
 FILES_TO_INGEST = [
     # ("pnpk_tb.pdf", "PNPK Tata Laksana TB - Kemenkes RI"),
     # ("juknis_tb_komorbid.pdf", "Juknis TB dengan Komorbid - Kemenkes RI"),
@@ -24,74 +29,98 @@ FILES_TO_INGEST = [
 ]
 
 
-def ingest():
-    embeddings = GoogleGenerativeAIEmbeddings(
-        model=EMBEDDING_MODEL,
-        task_type="RETRIEVAL_DOCUMENT",
-        output_dimensionality=768
+def embed_batch(model: GoogleGenerativeAIEmbeddings, texts: list[str]):
+    for attempt in range(6):
+        try:
+            vectors = model.embed_documents(texts)
+            if len(vectors) != len(texts) or any(len(vec) != 768 for vec in vectors):
+                raise ValueError("Expected one 768-dimensional Google embedding per chunk")
+            return vectors
+        except GoogleGenerativeAIError as exc:
+            if attempt == 5 or not any(s in str(exc) for s in ("429", "RESOURCE_EXHAUSTED")):
+                raise
+            print("[Rate limit] Retrying in 45 seconds...", flush=True)
+            time.sleep(45)
+
+
+class DuplicateVersion(ValueError):
+    pass
+
+
+def ingest(db, path, title, version, *, vectors=False):
+    existing = db.scalar(
+        select(GuidelineDocument.id).where(
+            GuidelineDocument.source_code == path.name, GuidelineDocument.version == version
+        )
     )
-    splitter = RecursiveCharacterTextSplitter(
-        chunk_size=1000,
-        chunk_overlap=150,
+    if existing is not None:
+        raise DuplicateVersion(f"{path.name} ({version}) already exists")
+
+    print(f"[1/4] Reading {path.name}...", flush=True)
+    splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150)
+    chunks = [
+        (page_number, text)
+        for page_number, page in enumerate(PdfReader(path).pages, 1)
+        for text in splitter.split_text(page.extract_text() or "")
+        if text.strip()
+    ]
+    if not chunks:
+        raise ValueError(f"No readable text in {path.name}")
+    print(f"[2/4] {len(chunks)} chunks, version {version}")
+    doc = GuidelineDocument(title=title, source_code=path.name, version=version, is_active=False)
+    db.add(doc)
+    db.flush()
+
+    # The retriever provides the same Gemini model and dimension for document and query vectors.
+    model = embedder("RETRIEVAL_DOCUMENT") if vectors else None
+    print(f"[3/4] Embedding with Google {EMBEDDING_MODEL}" if model else "[3/4] Text only")
+    for start in range(0, len(chunks), BATCH_SIZE):
+        batch = chunks[start : start + BATCH_SIZE]
+        embeddings = (
+            embed_batch(model, [text for _, text in batch]) if model else [None] * len(batch)
+        )
+        for n, ((page, text), vec) in enumerate(zip(batch, embeddings, strict=True), start + 1):
+            db.add(GuidelineChunk(
+                document_id=doc.id, chunk_number=n, page=page, content=text,
+                citation=f"{title} ({version}), hal. {page}, #{n}", embedding=vec,
+            ))
+        db.flush()
+        end = start + len(batch)
+        print(f"  Prepared {end}/{len(chunks)} chunks", flush=True)
+        if model and end < len(chunks):
+            time.sleep(15)
+    return doc.id
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", type=Path, nargs="?", help="Override FILES_TO_INGEST for one PDF")
+    parser.add_argument("--title")
+    parser.add_argument("--version", help="Defaults to a fingerprint of the PDF")
+    parser.add_argument("--vectors", action=argparse.BooleanOptionalAction, default=True,
+                        help="Generate Google Gemini embeddings (default enabled)")
+    args = parser.parse_args()
+    if not args.path and (args.title or args.version):
+        parser.error("--title and --version require a single PDF path")
+    files = (
+        [(args.path, args.title or args.path.stem)]
+        if args.path else [(DATA_DIR / name, title) for name, title in FILES_TO_INGEST]
     )
-
-    with SessionLocal() as db:
-        for filename, source_label in FILES_TO_INGEST:
-            pdf_path = DATA_DIR / filename
-            if not pdf_path.exists():
-                print(f"[SKIP] File not found: {pdf_path}")
-                continue
-
-            print(f"[1/4] Reading {filename}...")
-            reader = PdfReader(str(pdf_path))
-            chunks_to_insert = []
-
-            for page_num, page in enumerate(reader.pages, start=1):
-                raw_text = page.extract_text() or ""
-                if not raw_text.strip():
-                    continue
-
-                for chunk_text in splitter.split_text(raw_text):
-                    chunks_to_insert.append((page_num, chunk_text))
-
-            print(f"[2/4] Total {len(chunks_to_insert)} chunk. Deleting old data for '{source_label}'...")
-            db.execute(delete(GuidelineChunk).where(GuidelineChunk.source == source_label))
-
-            print(f"[3/4] Creating embeddings via Gemini (per batch)...")
-            batch_size = 20
-            for i in range(0, len(chunks_to_insert), batch_size):
-                batch = chunks_to_insert[i : i + batch_size]
-                texts = [item[1] for item in batch]
-
-                while True:
-                    try:
-                        vectors = embeddings.embed_documents(texts)
-                        break
-                    except GoogleGenerativeAIError as e:
-                        if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
-                            print("   [Rate Limit] 429 Error, waiting for 45 seconds...")
-                            time.sleep(45)
-                        else:
-                            raise
-
-                rows = [
-                    GuidelineChunk(
-                        source=source_label,
-                        content=text,
-                        metadata_={"file": filename, "page": page_num},
-                        embedding=vec,
-                    )
-                    for (page_num, text), vec in zip(batch, vectors)
-                ]
-                db.add_all(rows)
-                db.commit()
-                print(f"   -> Saved {min(i + batch_size, len(chunks_to_insert))}/{len(chunks_to_insert)} chunk")
-
-                if i + batch_size < len(chunks_to_insert):
-                    time.sleep(15)
-
-            print(f"[4/4] Done: {source_label}\n")
+    for path, title in files:
+        if not path.is_file():
+            if args.path:
+                parser.error(f"File not found: {path}")
+            print(f"[SKIP] File not found: {path}")
+            continue
+        version = args.version or hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+        try:
+            with SessionLocal.begin() as db:
+                key = ingest(db, path, title, version, vectors=args.vectors)
+        except DuplicateVersion as exc:
+            print(f"[SKIP] {exc}")
+            continue
+        print(f"[4/4] Saved {path.name}. Inactive pending review: {key}", flush=True)
 
 
 if __name__ == "__main__":
-    ingest()
+    main()

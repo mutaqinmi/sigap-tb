@@ -2,7 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from core.databases.engine import get_db
-from core.databases.models import ReportStatus, Specimen, TestReport, User, UserRole
+from core.databases.models import ReportStatus, TestReport, User, UserRole
 from core.databases.schemas import (
     ReportApproval,
     ReportDraftCreate,
@@ -13,12 +13,11 @@ from core.databases.schemas import (
 from core.services.auth import current_lab_technician, require_roles
 from core.services.laboran import (
     create_report_draft,
-    require_facility,
+    visible_reports,
     scoped_report,
     transition,
 )
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -38,13 +37,7 @@ def reports(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
 ):
-    stmt = (
-        select(TestReport)
-        .join(Specimen)
-        .where(
-            Specimen.examining_cluster_id == require_facility(user), Specimen.deleted_at.is_(None)
-        )
-    )
+    stmt = visible_reports(user)
     if status:
         stmt = stmt.where(TestReport.status == status)
     if patient_id:
@@ -79,6 +72,6 @@ def approve_report_route(
     report_id: UUID,
     payload: ReportApproval,
     db: DB,
-    user: Annotated[User, Depends(require_roles(UserRole.doctor))],
+    user: Annotated[User, Depends(require_roles(UserRole.tb_programmer))],
 ):
     return transition(db, report_id, user, payload, "review")
