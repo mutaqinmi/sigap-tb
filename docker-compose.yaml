@@ -14,6 +14,7 @@ services:
       retries: 10
 
   api: &api
+    image: ghcr.io/mutaqinmi/sigap-tb/api:latest
     build: ./apps/api
     env_file:
       - .env
@@ -28,6 +29,7 @@ services:
     command: ["python", "scripts/clinical_worker.py"]
 
   web:
+    image: ghcr.io/mutaqinmi/sigap-tb/web:latest
     build: ./apps/web
     env_file:
       - .env
