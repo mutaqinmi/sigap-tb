@@ -8,8 +8,8 @@
 	import Button from '#lib/components/Button.svelte';
 	import Sheet from '#lib/components/Sheet.svelte';
 	import SpecimenPot from '#lib/components/SpecimenPot.svelte';
-	import { CATEGORIES, needsCheck, periodLabel, statusOf } from '#lib/specimens.ts';
-	import TitleHeader from '#lib/components/TitleHeader.svelte';
+	import { CATEGORIES, needsCheck, statusOf } from '#lib/specimens.ts';
+
 	import type { PageProps } from './$types';
 
 	import { createQuery } from '@tanstack/svelte-query';
@@ -41,9 +41,6 @@
 
 	const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone: 'Asia/Jakarta' });
 
-	const categoryOf = (item: LabItem) =>
-		CATEGORIES.find((option) => option.value === item.category)?.label ?? 'Spesimen';
-
 	const hrefOf = (item: LabItem) =>
 		resolve(
 			needsCheck(item.status)
@@ -65,7 +62,7 @@
 <svelte:head><title>Riwayat Lab · Sigap-TB</title></svelte:head>
 {#if query.isError || !query.data}<QueryState {query} />{:else}
 	<div class="mx-auto max-w-md md:max-w-2xl lg:max-w-4xl">
-		<TitleHeader title="Riwayat Lab" hasUnread={data.labUnread} />
+		<h1 class="mb-6 text-center text-xl font-semibold">Riwayat Lab</h1>
 
 		<nav class="relative mt-3 grid grid-cols-2" aria-label="Jenis riwayat">
 			{#each tabs as tab (tab.label)}
@@ -116,13 +113,11 @@
 								<SpecimenPot class="size-11" />
 							</span>
 							<span class="min-w-0 flex-1">
-								<span class="block text-sm font-semibold">{item.patientCode}</span>
+								<span class="block text-sm font-semibold">{item.code}</span>
 								<span class="block text-sm text-muted">
 									{date.format(item.collectedAt)} · {item.testMethod}
 								</span>
-								<span class="block text-xs font-medium text-muted">
-									{categoryOf(item)} · {periodLabel(item)}
-								</span>
+
 								<span class={['block text-xs', statusOf(item).color]}>{statusOf(item).label}</span>
 							</span>
 							<ChevronRight size={20} class="shrink-0 text-primary" />

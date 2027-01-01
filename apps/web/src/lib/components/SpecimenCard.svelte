@@ -2,7 +2,7 @@
 	import { ChevronRight } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import SpecimenPot from '#lib/components/SpecimenPot.svelte';
-	import { CATEGORIES, needsCheck, periodLabel, statusOf, type Specimen } from '#lib/specimens.ts';
+	import { CATEGORIES, needsCheck, statusOf, type Specimen } from '#lib/specimens.ts';
 
 	// Inside a patient group the patient and period are already in the headings
 	type Props = { specimen: Specimen; grouped?: boolean };
@@ -32,9 +32,9 @@
 		<SpecimenPot class="size-10" />
 	</span>
 	<span class="min-w-0 flex-1">
-		<span class="block font-semibold">{grouped ? category : specimen.patientCode}</span>
-		<span class="block text-xs font-medium text-muted">
-			{grouped ? specimen.code : `${category} · ${periodLabel(specimen)}`}
+		<span class="block font-semibold">{grouped ? category : specimen.code}</span>
+		<span class="sr-only">
+			{category} · {specimen.patientCode}
 		</span>
 		<span class={['text-xs', status.color]}>{status.label}</span>
 	</span>

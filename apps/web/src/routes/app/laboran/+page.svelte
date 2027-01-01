@@ -5,6 +5,7 @@
 	import Button from '#lib/components/Button.svelte';
 	import ManualCodeForm from '#lib/components/ManualCodeForm.svelte';
 
+	import SpecimenCard from '#lib/components/SpecimenCard.svelte';
 	import SpecimenPot from '#lib/components/SpecimenPot.svelte';
 	import StaffHeader from '#lib/components/staff/StaffHeader.svelte';
 	import type { PageProps } from './$types';
@@ -71,17 +72,12 @@
 			</section>
 
 			<section class={['rise', panel, 'lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0']}>
-				<h2 class={heading}>Terakhir Diterima</h2>
+				<h2 class={heading}>Dipindai Hari Ini</h2>
 				<ul class={['grid gap-2', inner]}>
 					{#each data.scans as item (item.id)}
-						<li>
-							<a
-								class="flex justify-between p-2 font-medium text-primary"
-								href={resolve('/app/laboran/pindai/[code]', { code: item.code })}
-							>
-								{item.code}<span>{item.status}</span>
-							</a>
-						</li>{:else}<li class="text-sm text-muted">Belum ada penerimaan.</li>{/each}
+						<li><SpecimenCard specimen={item} /></li>{:else}<li class="text-sm text-muted">
+							Belum ada sampel yang dipindai hari ini.
+						</li>{/each}
 				</ul>
 			</section>
 		</div>

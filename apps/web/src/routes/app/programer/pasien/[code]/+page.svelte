@@ -66,7 +66,7 @@
 				{#if tab === 'pasien'}
 					<PatientData {items} />
 
-					{#if patient.hasResult}
+					{#if data.examinations.length}
 						<ul class="grid gap-3">
 							{#each data.examinations as exam, index (exam.key)}
 								<li>

@@ -3,14 +3,14 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import BottomBar from '#lib/components/BottomBar.svelte';
+
 	import Button from '#lib/components/Button.svelte';
 	import type { PageProps } from './$types';
 
 	import { createQuery } from '@tanstack/svelte-query';
 	import { specimen } from '#lib/queries/checkSpecimen.ts';
-	import { periods } from '#lib/queries/lab.ts';
-	import { periodLabel } from '#lib/specimens.ts';
+
+	import { CATEGORIES } from '#lib/specimens.ts';
 	import QueryState from '#lib/components/QueryState.svelte';
 	let { data: route, params }: PageProps = $props();
 	const query = createQuery(() => specimen(route.user.id, params.code));
@@ -22,8 +22,7 @@
 	{@const data = {
 		code: item.qr_code,
 		qr: resolve('/api/v1/[...path]', { path: 'specimens/' + item.id + '/qrcode' }),
-		categoryLabel: item.category ?? 'Spesimen',
-		periodLabel: periodLabel({ period: periods[item.examination_period ?? ''] ?? 'unknown' })
+		categoryLabel: CATEGORIES.find((c) => c.value === item.category)?.label ?? 'Spesimen'
 	}}
 
 	<div class="mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col">
@@ -40,7 +39,6 @@
 						<!-- The pot carries only the sample code, never the NIK -->
 						<span class="block font-mono text-2xl font-bold tracking-wider">{data.code}</span>
 						<span class="block text-sm text-muted">{data.categoryLabel}</span>
-						<span class="block text-sm text-muted">{data.periodLabel}</span>
 					</figcaption>
 				</figure>
 
@@ -58,7 +56,7 @@
 			</div>
 		</div>
 
-		<BottomBar>
+		<div class="mt-auto pb-4 print:hidden">
 			<Button
 				variant="outline"
 				class="border-2 border-[#e8e8e8]! text-ink!"
@@ -66,7 +64,7 @@
 			>
 				Kembali ke Beranda
 			</Button>
-		</BottomBar>
+		</div>
 	</div>
 {/if}
 

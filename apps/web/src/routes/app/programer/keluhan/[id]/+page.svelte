@@ -1,5 +1,7 @@
 <script lang="ts">
-	import { useTriage } from '#lib/queries/mutations.ts';
+	import { Sparkles } from '@lucide/svelte';
+	import ClinicalReview from '#lib/components/staff/ClinicalReview.svelte';
+	import { useComplaintDecision } from '#lib/queries/mutations.ts';
 	import { resolve } from '$app/paths';
 	import BottomBar from '#lib/components/BottomBar.svelte';
 	import Button from '#lib/components/Button.svelte';
@@ -9,9 +11,7 @@
 	import type { PageProps } from './$types';
 
 	const CHOICES = {
-		rendah: { label: 'Rendah', tone: 'bg-primary' },
-		sedang: { label: 'Sedang', tone: 'bg-primary' },
-		tinggi: { label: 'Tinggi', tone: 'bg-primary hover:bg-primary-hover' },
+		periksa: { label: 'Perlu periksa', tone: 'bg-primary' },
 		darurat: { label: 'Gawat darurat', tone: 'bg-[#c2451f] hover:bg-[#a93a18]' }
 	};
 
@@ -23,10 +23,25 @@
 	const data = $derived(query.data!);
 
 	let chosen = $state<keyof typeof CHOICES>();
-	const triage = useTriage();
+	const decision = useComplaintDecision();
 
 	const complaint = $derived(data.complaint);
 	const status = $derived(complaintStatus(complaint));
+	const pendingVisit = $derived(
+		data.review?.status === 'pending' && !!data.review.assessment?.appointment
+	);
+	const recover = $derived(complaint.decision === 'periksa' && data.review?.status === 'queued');
+
+	function reloadReview() {
+		if (recover && !decision.isPending) {
+			decision.mutate(
+				{ id: params.id, action: 'periksa' },
+				{ onError: () => void query.refetch() }
+			);
+		} else if (!recover) {
+			void query.refetch();
+		}
+	}
 </script>
 
 <svelte:head><title>Detail Keluhan · Sigap-TB</title></svelte:head>
@@ -35,7 +50,9 @@
 		<PageHeader title="Detail Keluhan" back={resolve('/app/programer/keluhan')} />
 
 		<div class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
-			<h2 class="text-xl font-semibold text-primary">{complaint.name}</h2>
+			<h2 class="text-xl font-semibold text-primary">
+				ID {complaint.patientCode ?? complaint.patientId}
+			</h2>
 			<span class={['rounded-full px-2.5 py-0.5 text-xs font-semibold', status.tone]}>
 				{status.label}
 			</span>
@@ -44,33 +61,69 @@
 			href={resolve('/app/programer/pasien/[code]', { code: complaint.patientId })}
 			class="flex min-h-11 w-fit items-center text-sm text-muted underline underline-offset-2"
 		>
-			Lihat data pasien
+			{complaint.name}
 		</a>
 
 		<section class="mb-6 rounded-lg border border-[#eaeaea] bg-[#f6f6f6] p-0.75">
 			<div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5">
-				<h3 class="text-sm font-semibold">Keluhan</h3>
+				<h3 class="text-sm font-semibold">Ringkasan Keluhan</h3>
+				{#if complaint.intake?.generated}<span
+						class="flex items-center gap-1 rounded-full bg-[#eaeefc] px-2.5 py-0.5 text-xs font-semibold text-[#2e47b5]"
+					>
+						<Sparkles size={14} /> Disusun agent
+					</span>{/if}
 			</div>
 			<div class="rounded-[5px] border border-[#eaeaea] bg-white p-2.5 text-sm leading-6">
-				<p>{complaint.detail}</p>
+				<p class="whitespace-pre-line">{complaint.intake?.summary ?? complaint.detail}</p>
+				{#if complaint.intake}
+					{#each complaint.intake.evidence as ref (ref.chunk_id)}
+						<details class="mt-3">
+							<summary class="cursor-pointer text-[#2e47b5]">
+								Sumber: {ref.citation} · {ref.version}
+							</summary>“{ref.quote}”
+						</details>
+					{:else}
+						<p class="mt-3 text-muted">Laporan pasien tanpa kutipan pedoman terverifikasi.</p>
+					{/each}
+					{#if complaint.intake.generated}<details class="mt-3">
+							<summary class="cursor-pointer text-primary">Pesan asli pasien</summary>
+							<p class="whitespace-pre-line">{complaint.detail}</p>
+						</details>{/if}
+				{/if}
 			</div>
 		</section>
 
+		{#if data.review}
+			{#key data.review.thread_id}<ClinicalReview
+					review={data.review}
+					reload={reloadReview}
+					checking={complaint.decision === 'periksa'}
+				/>{/key}
+		{/if}
 		<BottomBar>
 			<div class="grid w-full gap-3">
 				{#if complaint.decision}
 					<p role="status" class="text-center text-sm font-semibold">
-						Keputusan tersimpan: {CHOICES[complaint.decision].label}
+						Keputusan tersimpan: {status.label}
 					</p>
+					{#if complaint.decision === 'periksa'}
+						<a
+							href={resolve('/app/programer/jadwal')}
+							class="flex h-12 items-center justify-center rounded-full bg-primary text-sm font-bold text-white"
+						>
+							Lihat Jadwal
+						</a>
+					{/if}
 				{:else}
-					<p class="text-center text-xs font-semibold">Pilih tingkat triase</p>
-					<div class="grid grid-cols-2 gap-2">
-						{#each Object.keys(CHOICES) as level (level)}
-							<Button variant="outline" onclick={() => (chosen = level as keyof typeof CHOICES)}>
-								{CHOICES[level as keyof typeof CHOICES].label}
-							</Button>
-						{/each}
-					</div>
+					<p class="text-center text-xs font-semibold">
+						{pendingVisit ? 'Tinjau usulan sebelum memilih Perlu periksa.' : 'Pilih tindak lanjut.'}
+					</p>
+					<Button variant="outline" disabled={pendingVisit} onclick={() => (chosen = 'periksa')}>
+						Perlu periksa
+					</Button>
+					<Button class="bg-[#c2451f]! hover:bg-[#a93a18]!" onclick={() => (chosen = 'darurat')}>
+						Gawat darurat
+					</Button>
 				{/if}
 			</div>
 		</BottomBar>
@@ -80,28 +133,33 @@
 		{#if chosen}
 			<h2 class="text-lg font-bold">{CHOICES[chosen].label}?</h2>
 			<p class="mt-1 text-sm text-muted">
-				Simpan tingkat triase untuk {complaint.name}?
+				{#if chosen === 'periksa'}
+					Simpan keputusan untuk {complaint.name} dan periksa jadwal yang tersedia? Pemesanan memerlukan
+					persetujuan Anda.
+				{:else}
+					Tindak lanjut untuk {complaint.name} tidak bisa diubah setelah disimpan.
+				{/if}
 			</p>
 			<form
 				onsubmit={(event) => {
 					event.preventDefault();
 					if (chosen)
-						triage.mutate(
-							{ id: params.id, level: chosen },
+						decision.mutate(
+							{ id: params.id, action: chosen },
 							{ onSuccess: () => (chosen = undefined) }
 						);
 				}}
 			>
-				{#if triage.isError}<p role="alert">Triase gagal disimpan.</p>{/if}
+				{#if decision.isError}<p role="alert">Tindak lanjut gagal disimpan.</p>{/if}
 				<button
 					type="submit"
-					disabled={triage.isPending}
+					disabled={decision.isPending}
 					class={[
 						'mt-5 h-12 w-full cursor-pointer rounded-full text-sm font-bold text-white disabled:opacity-60',
 						CHOICES[chosen].tone
 					]}
 				>
-					Ya, Simpan
+					{decision.isPending && chosen === 'periksa' ? 'Memeriksa jadwal…' : 'Ya, Simpan'}
 				</button>
 			</form>
 			<Button variant="outline" class="mt-3 border-2" onclick={() => (chosen = undefined)}>

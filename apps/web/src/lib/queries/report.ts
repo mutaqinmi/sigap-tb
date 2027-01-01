@@ -10,12 +10,14 @@ export function report(user: SessionUser, params: { code: string; period: string
 			const report = await readApi(signal, '/api/v1/reports/{report_id}', '', {
 				report_id: params.period
 			});
-			if (report.patient_id !== params.code || report.status !== 'final') error(404);
+			if (report.patient_id !== params.code || !['submitted', 'final'].includes(report.status))
+				error(404);
 			return {
 				code: params.code,
 				method: report.method,
 				date: report.exam_date,
-				content: report.final_content
+				report,
+				content: report.final_content ?? report.edited_content ?? report.ai_draft
 			};
 		}
 	});

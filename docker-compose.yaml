@@ -13,7 +13,7 @@ services:
       timeout: 3s
       retries: 10
 
-  api:
+  api: &api
     build: ./apps/api
     env_file:
       - .env
@@ -22,6 +22,10 @@ services:
     depends_on:
       db:
         condition: service_healthy
+
+  clinical-worker:
+    <<: *api
+    command: ["python", "scripts/clinical_worker.py"]
 
   web:
     build: ./apps/web

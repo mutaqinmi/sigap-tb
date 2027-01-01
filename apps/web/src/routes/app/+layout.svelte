@@ -9,15 +9,23 @@
 	const focused_programer = $derived(
 		page.route.id?.startsWith('/app/programer/pasien/') ||
 			page.route.id?.startsWith('/app/programer/keluhan/') ||
-			page.route.id?.startsWith('/app/programer/notifikasi')
+			page.route.id?.startsWith('/app/programer/notifikasi') ||
+			page.route.id?.startsWith('/app/programer/jadwal/') ||
+			page.route.id?.startsWith('/app/programer/kelola-akses')
 	);
 
 	const focused_laboran = $derived(
 		page.route.id?.startsWith('/app/laboran/pindai') ||
-			page.route.id?.startsWith('/app/laboran/sampel/')
+			page.route.id?.startsWith('/app/laboran/sampel/') ||
+			page.route.id?.startsWith('/app/laboran/notifikasi')
 	);
 
-	const focused = $derived(focused_programer || focused_laboran);
+	const focused_pasien = $derived(
+		page.route.id?.startsWith('/app/pasien/asisten') ||
+			page.route.id?.startsWith('/app/pasien/profil/')
+	);
+
+	const focused = $derived(focused_programer || focused_laboran || focused_pasien);
 </script>
 
 <svelte:head><title>Sigap-TB</title></svelte:head>

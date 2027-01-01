@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent/complaint-history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Complaint History */
+        get: operations["complaint_history_api_v1_agent_complaint_history_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent/resume": {
         parameters: {
             query?: never;
@@ -66,6 +83,23 @@ export interface paths {
         put?: never;
         /** New Thread */
         post: operations["new_thread_api_v1_agent_threads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/threads/{thread_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close Complaint Chat */
+        post: operations["close_complaint_chat_api_v1_agent_threads__thread_id__close_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -241,6 +275,23 @@ export interface paths {
         get: operations["detail_api_v1_complaints__complaint_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/complaints/{complaint_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide Complaint */
+        post: operations["decide_complaint_api_v1_complaints__complaint_id__decision_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1413,6 +1464,63 @@ export interface components {
          * @enum {string}
          */
         AdherenceMonitoringStatus: "baik" | "kurang" | "tidak_patuh" | "tidak_diketahui";
+        /** AppointmentProposal */
+        AppointmentProposal: {
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "pickup" | "follow_up";
+            /** Previous End */
+            previous_end?: string | null;
+            /** Previous Start */
+            previous_start?: string | null;
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /** Session Version */
+            session_version: number;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /** Visit Id */
+            visit_id?: string | null;
+            /** Visit Version */
+            visit_version?: number | null;
+        };
+        /** Assessment */
+        Assessment: {
+            appointment?: components["schemas"]["AppointmentProposal"] | null;
+            /** Evidence */
+            evidence?: components["schemas"]["Reference"][];
+            /** Executed Visit Id */
+            executed_visit_id?: string | null;
+            intake?: components["schemas"]["IntakeSummary"] | null;
+            /** Limitations */
+            limitations?: string[];
+            /**
+             * Outcome
+             * @enum {string}
+             */
+            outcome: "emergency" | "clarify" | "review" | "follow_up";
+            /** Proposal */
+            proposal?: ("notify_health_worker" | "book_visit" | "move_visit") | null;
+            /** Question */
+            question?: string | null;
+            /** Summary */
+            summary: string;
+            /** Tools */
+            tools?: ("patient_context" | "screenings" | "lab_results" | "prescriptions" | "adherence" | "complaints" | "schedule" | "slots" | "guidelines" | "drug_information" | "interactions")[];
+        };
         /** AttachmentRead */
         AttachmentRead: {
             /**
@@ -1554,6 +1662,11 @@ export interface components {
         ChangeRequestStatus: "menunggu" | "disetujui" | "ditolak";
         /** ChatRequest */
         ChatRequest: {
+            /**
+             * Conversational
+             * @default false
+             */
+            conversational: boolean;
             /** Message */
             message: string;
             /**
@@ -1561,6 +1674,15 @@ export interface components {
              * Format: uuid
              */
             thread_id: string;
+        };
+        /** ChatTurn */
+        ChatTurn: {
+            /** Id */
+            id: number;
+            /** Message */
+            message: string;
+            /** Reply */
+            reply: string;
         };
         /** Chunk */
         Chunk: {
@@ -1583,6 +1705,14 @@ export interface components {
              */
             patient_id: string;
         };
+        /** ComplaintDecision */
+        ComplaintDecision: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "periksa" | "darurat";
+        };
         /** ComplaintEscalationCreate */
         ComplaintEscalationCreate: {
             /**
@@ -1598,8 +1728,25 @@ export interface components {
             /** Notes */
             notes?: string | null;
         };
+        /** ComplaintHistory */
+        ComplaintHistory: {
+            /** Before */
+            before?: number | null;
+            /**
+             * Draft
+             * @default false
+             */
+            draft: boolean;
+            /** Thread Id */
+            thread_id: string | null;
+            /** Turns */
+            turns: components["schemas"]["ChatTurn"][];
+            /** Version */
+            version?: number | null;
+        };
         /** ComplaintRead */
         ComplaintRead: {
+            agent_review?: components["schemas"]["ReviewRead"] | null;
             /** Content */
             content: string;
             /**
@@ -1622,6 +1769,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            intake?: components["schemas"]["IntakeSummary"] | null;
+            /** Next Action */
+            next_action?: ("periksa" | "darurat") | null;
+            /** Patient Code */
+            patient_code?: string | null;
             /**
              * Patient Id
              * Format: uuid
@@ -1793,6 +1945,19 @@ export interface components {
             /** User Id */
             user_id: string | null;
         };
+        /** Excerpt */
+        Excerpt: {
+            /** Chunk Id */
+            chunk_id: string;
+            /** Citation */
+            citation: string;
+            /** Page */
+            page: number | null;
+            /** Quote */
+            quote: string;
+            /** Version */
+            version: string;
+        };
         /** ExistingPatient */
         ExistingPatient: {
             /**
@@ -1860,6 +2025,15 @@ export interface components {
          * @enum {string}
          */
         IntakeConfirmationStatus: "diminum" | "terlewat" | "ditunda";
+        /** IntakeSummary */
+        IntakeSummary: {
+            /** Evidence */
+            evidence: components["schemas"]["Excerpt"][];
+            /** Generated */
+            generated: boolean;
+            /** Summary */
+            summary: string;
+        };
         /** LabHome */
         LabHome: {
             /** Counts */
@@ -1883,6 +2057,16 @@ export interface components {
              * Format: date
              */
             quota_date: string;
+        };
+        /** LabReviewer */
+        LabReviewer: {
+            /** Full Name */
+            full_name: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
         };
         /** LoginResponse */
         LoginResponse: {
@@ -2280,6 +2464,17 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** Reference */
+        Reference: {
+            /** Chunk Id */
+            chunk_id: string;
+            /** Citation */
+            citation: string;
+            /** Page */
+            page: number | null;
+            /** Version */
+            version: string;
+        };
         /** Regimen */
         Regimen: {
             /** Dose */
@@ -2375,10 +2570,20 @@ export interface components {
             action_id?: string | null;
             /** Actions */
             actions?: components["schemas"]["Action"][] | null;
+            /**
+             * Chat Closed
+             * @default false
+             */
+            chat_closed: boolean;
             /** Complaint Id */
             complaint_id?: string | null;
             /** Confidence */
             confidence?: number | null;
+            /**
+             * Draft
+             * @default false
+             */
+            draft: boolean;
             /** Model Used */
             model_used?: string | null;
             /** Needs Human Review */
@@ -2399,6 +2604,10 @@ export interface components {
              * @enum {string}
              */
             status: "completed" | "interrupted";
+            /** Thread Id */
+            thread_id?: string | null;
+            /** Turn Id */
+            turn_id?: number | null;
             /** Version */
             version: number;
         };
@@ -2503,6 +2712,11 @@ export interface components {
              * @enum {string}
              */
             decision: "approve" | "reject";
+            /**
+             * Expected Session Id
+             * @description Required when approving an appointment
+             */
+            expected_session_id?: string | null;
             /** Expected Version */
             expected_version: number;
             /**
@@ -2510,6 +2724,26 @@ export interface components {
              * Format: uuid
              */
             thread_id: string;
+        };
+        /** ReviewRead */
+        ReviewRead: {
+            /** Action Id */
+            action_id: string | null;
+            assessment: components["schemas"]["Assessment"] | null;
+            /** Expires At */
+            expires_at: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "pending" | "complete" | "approved" | "rejected" | "stale" | "failed" | "expired";
+            /**
+             * Thread Id
+             * Format: uuid
+             */
+            thread_id: string;
+            /** Version */
+            version: number;
         };
         /** Revision */
         Revision: {
@@ -2828,8 +3062,12 @@ export interface components {
             /** Is Expired */
             is_expired: boolean | null;
             latest_check?: components["schemas"]["SpecimenEligibilityCheckRead"] | null;
+            /** Patient Code */
+            patient_code?: string | null;
             /** Remaining Seconds */
             remaining_seconds: number | null;
+            /** Reviewers */
+            reviewers?: components["schemas"]["LabReviewer"][];
             specimen: components["schemas"]["SpecimenRead"];
         };
         /** SpecimenRead */
@@ -3479,6 +3717,94 @@ export interface operations {
             };
         };
     };
+    complaint_history_api_v1_agent_complaint_history_get: {
+        parameters: {
+            query: {
+                patient_id: string;
+                active_only?: boolean;
+                before?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComplaintHistory"];
+                };
+            };
+            /** @description Missing or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Insufficient permissions or disallowed origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Resource unavailable in the current scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Conflicting state, version, quota or duplicate */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Dependent service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
     resume_agent_api_v1_agent_resume_post: {
         parameters: {
             query?: never;
@@ -3586,6 +3912,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ThreadRead"];
+                };
+            };
+            /** @description Missing or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Insufficient permissions or disallowed origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Resource unavailable in the current scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Conflicting state, version, quota or duplicate */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Dependent service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    close_complaint_chat_api_v1_agent_threads__thread_id__close_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                thread_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Version"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComplaintHistory"];
                 };
             };
             /** @description Missing or expired credentials */
@@ -4598,6 +5013,95 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ComplaintRead"];
+                };
+            };
+            /** @description Missing or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Insufficient permissions or disallowed origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Resource unavailable in the current scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Conflicting state, version, quota or duplicate */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Dependent service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    decide_complaint_api_v1_complaints__complaint_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                complaint_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComplaintDecision"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

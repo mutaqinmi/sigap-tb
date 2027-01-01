@@ -18,7 +18,7 @@ export function patient(user: SessionUser, params: { code: string }) {
 				const batch = await readApi(
 					signal,
 					'/api/v1/reports',
-					'?status=final&limit=100&patient_id=' + patient.id + '&offset=' + reports.length
+					'?limit=100&patient_id=' + patient.id + '&offset=' + reports.length
 				);
 				reports.push(...batch);
 				if (batch.length < 100) break;
@@ -33,11 +33,11 @@ export function patient(user: SessionUser, params: { code: string }) {
 					sex: patient.gender === 'L' ? 'Laki-laki' : patient.gender === 'P' ? 'Perempuan' : '—',
 					phone: patient.phone_number,
 					email: patient.email,
-					hasResult: reports.length > 0
+					hasResult: reports.some((r) => r.status === 'final')
 				},
 				examinations: reports.map((r) => ({
 					key: r.id,
-					title: r.method + ' · ' + r.exam_date,
+					title: (r.status === 'submitted' ? 'Tinjau · ' : '') + r.method + ' · ' + r.exam_date,
 					available: true
 				})),
 				medications: schedule.schedules

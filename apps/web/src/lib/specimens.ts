@@ -23,20 +23,25 @@ export type Specimen = {
 	patientCode: string;
 	category: SpecimenCategory | 'unknown';
 	status: SpecimenStatus;
+	published?: boolean;
 };
 
 // Same values as the backend storage_method
 export type StorageMethod = 'suhu_ruangan' | 'refrigerator';
 
-// Choices as drawn in the design, the backend enums still differ
+// Keep the original labels with the API values.
 const options = (...labels: string[]) =>
-	labels.map((label) => ({ value: label.toLowerCase(), label }));
+	labels.map((label) => ({ value: label.toLowerCase().replace(' ', '_'), label }));
 
 export const QUANTITY_OPTIONS = options('Trace', 'Sangat Rendah', 'Rendah', 'Sedang', 'Tinggi');
 
-export const RIFAMPICIN_OPTIONS = options('Sensitif', 'Resisten', 'Indeterminate');
+export const RIFAMPICIN_OPTIONS = [
+	{ value: 'tidak terdeteksi', label: 'Sensitif' },
+	{ value: 'terdeteksi', label: 'Resisten' },
+	{ value: 'indeterminate', label: 'Indeterminate' }
+];
 
-export const RESULT_FILE = { types: ['application/pdf'], maxMb: 5 };
+export const RESULT_FILE = { types: ['application/pdf'], maxMb: 10 };
 
 export type LabResult = {
 	examinedAt: number;
@@ -103,7 +108,8 @@ const STATUS: Record<SpecimenStatus, { label: string; color: string }> = {
 	selesai: { label: 'Pemeriksaan Selesai', color: 'text-primary' }
 };
 
-export const statusOf = (specimen: Specimen) => STATUS[specimen.status];
+export const statusOf = (specimen: Specimen) =>
+	specimen.published ? { label: 'Hasil Keluar', color: 'text-primary' } : STATUS[specimen.status];
 
 export function periodLabel({
 	period,

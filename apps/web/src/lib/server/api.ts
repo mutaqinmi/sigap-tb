@@ -24,7 +24,7 @@ export async function requestApi(
 			method,
 			headers,
 			data: body,
-			timeout: 15000,
+			timeout: path === '/agent/chat' ? 45000 : 15000,
 			maxRedirects: 0,
 			responseType: 'arraybuffer',
 			validateStatus: () => true

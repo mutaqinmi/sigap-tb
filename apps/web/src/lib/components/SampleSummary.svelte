@@ -1,32 +1,34 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import Countdown from '#lib/components/Countdown.svelte';
 	import SpecimenPot from '#lib/components/SpecimenPot.svelte';
-	import {
-		CATEGORIES,
-		deadlineOf,
-		periodLabel,
-		STORAGE,
-		type SpecimenDetail
-	} from '#lib/specimens.ts';
+	import { CATEGORIES, STORAGE } from '#lib/specimens.ts';
+	import { type LabRecord } from '#lib/queries/lab.ts';
 
-	type Props = { specimen: SpecimenDetail };
-
-	let { specimen }: Props = $props();
-
+	let { record }: { record: LabRecord } = $props();
+	const specimen = $derived(record.item);
+	const collectedAt = $derived(Date.parse(specimen.collected_at));
 	// Fixed time zone so the server and the browser render the same text
 	const timeZone = 'Asia/Jakarta';
 	const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'long', timeZone });
 	const time = new Intl.DateTimeFormat('en-GB', { timeStyle: 'short', timeZone });
 
 	const fields = $derived([
-		['ID Pasien', specimen.nik],
-		['Metode Uji', specimen.testMethod],
-		['Kategori Sampel', CATEGORIES.find((item) => item.value === specimen.category)!.label],
-		['Periode Pemeriksaan', periodLabel(specimen)],
-		['Tanggal Pengambilan Sampel', date.format(specimen.collectedAt)],
-		['Waktu Pengambilan Sampel', time.format(specimen.collectedAt).replace(':', ' : ')],
-		['Faskes Asal', specimen.originFacility],
-		['Faskes Pemeriksa', specimen.examiningFacility]
+		['ID Pasien', record.patientCode],
+		[
+			'Metode Uji',
+			specimen.test_method === 'tcm'
+				? 'TCM'
+				: specimen.test_method === 'mikroskopis'
+					? 'Mikroskopis'
+					: '—'
+		],
+		['Kategori Sampel', CATEGORIES.find((item) => item.value === specimen.category)?.label ?? '—'],
+
+		['Tanggal Pengambilan Sampel', date.format(collectedAt)],
+		['Waktu Pengambilan Sampel', time.format(collectedAt).replace(':', ' : ')],
+		['Faskes Asal', record.originFacility],
+		['Faskes Pemeriksa', record.examiningFacility]
 	]);
 </script>
 
@@ -35,10 +37,21 @@
 >
 	<div>
 		<p class="text-xs font-semibold text-primary uppercase">Sisa waktu simpan</p>
-		<Countdown deadline={deadlineOf(specimen)} class="mt-3.5 text-[28px] leading-9 font-semibold" />
-		<p class="text-xs font-semibold text-neutral-500">{STORAGE[specimen.storage].label}</p>
+		{#if specimen.storage_deadline_at}<Countdown
+				deadline={Date.parse(specimen.storage_deadline_at)}
+				class="mt-3.5 text-[28px] leading-9 font-semibold"
+			/>{:else}<p class="mt-3.5 text-[28px] leading-9 font-semibold">—</p>{/if}
+		<p class="text-xs font-semibold text-neutral-500">
+			{specimen.storage_method ? STORAGE[specimen.storage_method].label : '—'}
+		</p>
 	</div>
-	<SpecimenPot />
+	<a
+		href={resolve('/app/laboran/sampel/[code]/qr', { code: specimen.qr_code })}
+		aria-label="Lihat dan cetak QR"
+		title="Lihat dan cetak QR"
+	>
+		<SpecimenPot />
+	</a>
 </div>
 
 <section class="summary mt-5 rounded-lg border border-[#eaeaea] bg-[#f6f6f6] p-[3px]">

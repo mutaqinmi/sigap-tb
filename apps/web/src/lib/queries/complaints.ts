@@ -24,8 +24,8 @@ export function complaints(user: SessionUser) {
 				complaints: items.map((r) => ({
 					id: r.id,
 					name: r.patient_name ?? 'Pasien',
-					summary: r.content,
-					decision: r.triage_level ?? undefined,
+					summary: r.intake?.summary ?? r.content,
+					decision: r.next_action ?? r.triage_level ?? undefined,
 					urgent: r.triage_level === 'darurat',
 					time: new Date(r.created_at).toLocaleString('id-ID', {
 						dateStyle: 'medium',

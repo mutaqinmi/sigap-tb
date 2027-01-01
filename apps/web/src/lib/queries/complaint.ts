@@ -11,11 +11,14 @@ export function complaint(user: SessionUser, params: { id: string }) {
 				complaint_id: params.id
 			});
 			return {
+				review: r.agent_review,
 				complaint: {
 					name: r.patient_name ?? 'Pasien',
 					patientId: r.patient_id,
 					detail: r.content,
-					decision: r.triage_level ?? undefined,
+					intake: r.intake,
+					patientCode: r.patient_code,
+					decision: r.next_action ?? r.triage_level ?? undefined,
 					urgent: r.triage_level === 'darurat'
 				}
 			};

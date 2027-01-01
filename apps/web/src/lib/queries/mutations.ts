@@ -25,12 +25,12 @@ export const useReadNotice = () =>
 		'complaints'
 	);
 
-export const useTriage = () =>
+export const useComplaintDecision = () =>
 	useWrite(
-		async ({ id, level }: { id: string; level: Schema['ComplaintTriageLevel'] }) => {
-			await api.post('/complaints/' + id + '/triage', {
-				triage_level: level
-			} satisfies Schema['ComplaintTriageCreate']);
+		async ({ id, action }: { id: string } & Schema['ComplaintDecision']) => {
+			await api.post('/complaints/' + id + '/decision', {
+				action
+			} satisfies Schema['ComplaintDecision']);
 		},
 		'complaints',
 		'dashboard'

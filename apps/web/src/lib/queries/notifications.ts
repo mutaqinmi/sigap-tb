@@ -2,15 +2,19 @@ import type { Schema } from '#lib/api.ts';
 import { readApi } from './read.ts';
 
 const titles: Record<string, string> = {
+	complaint_follow_up_requested: 'Permintaan tindak lanjut keluhan',
+	complaint_emergency_reported: 'Laporan darurat perlu ditinjau',
+	complaint_emergency_marked: 'Programer menandai keluhan gawat darurat',
 	complaint_pending: 'Keluhan baru menunggu tinjauan',
 	visit_booked: 'Jadwal kunjungan baru',
+	visit_rescheduled: 'Jadwal kunjungan berubah',
 	report_final: 'Hasil pemeriksaan tersedia'
 };
 function view(item: Schema['Notice']) {
 	const created = new Date(item.created_at);
 	return {
 		id: item.id,
-		kind: item.event === 'complaint_pending' ? 'keluhan' : item.event,
+		kind: item.event.startsWith('complaint_') ? 'keluhan' : item.event,
 		title: titles[item.event] ?? 'Pemberitahuan baru',
 		unread: !item.read_at,
 		date: created.toLocaleDateString('id-ID', { dateStyle: 'long', timeZone: 'Asia/Jakarta' }),

@@ -6,7 +6,40 @@ import { hasUnread } from './dashboard.ts';
 import { allPages, readApi } from './read.ts';
 import { useWrite } from './mutations.ts';
 import { specimen } from './checkSpecimen.ts';
-import { groupByPatient, type SpecimenPeriod } from '#lib/specimens.ts';
+import { type SpecimenPeriod } from '#lib/specimens.ts';
+
+export function labFacilities(user: SessionUser) {
+	return queryOptions({
+		queryKey: ['facilities', user.id],
+		queryFn: ({ signal }) => allPages((q) => readApi(signal, '/api/v1/facilities', q))
+	});
+}
+
+export function tracking(user: SessionUser, code: string) {
+	return queryOptions({
+		queryKey: ['specimens', user.id, 'tracking', code],
+		refetchInterval: 30000,
+		queryFn: async ({ client, signal }) => {
+			const item = await client.query({ ...specimen(user.id, code), staleTime: 0 });
+			const [events, facilities] = await Promise.all([
+				readApi(signal, '/api/v1/specimens/{specimen_id}/timeline', '', { specimen_id: item.id }),
+				client.query(labFacilities(user)).catch(() => [])
+			]);
+			const at = (action: string) => events.find((e) => e.action === action)?.created_at;
+			return {
+				item,
+				facility: facilities.find((f) => f.id === item.examining_cluster_id)?.name ?? '—',
+				dispatched: at('dispatched'),
+				moments: [
+					at('dispatched') ?? item.collected_at,
+					item.lab_received_at ?? at('received'),
+					item.status === 'tidak_layak' ? at('eligibility_checked') : at('testing_started'),
+					item.status === 'tidak_layak' ? at('recollection_requested') : at('report_final')
+				]
+			};
+		}
+	});
+}
 
 export function labPatients(user: SessionUser) {
 	return queryOptions({
@@ -40,21 +73,18 @@ export function labList(user: SessionUser) {
 					id: s.id,
 					code: s.qr_code,
 					period: periods[s.examination_period ?? ''] ?? ('unknown' as const),
-					patientCode: person?.code ?? s.patient_id,
+					patientCode: person?.code ?? s.qr_code,
 					name: person?.name,
 					category: s.category ?? ('unknown' as const),
 					status: s.status,
+					receivedAt: s.lab_received_at,
 					collectedAt: Date.parse(s.collected_at),
 					testMethod:
 						s.test_method === 'tcm' ? 'TCM' : s.test_method === 'mikroskopis' ? 'Mikroskopis' : '—',
 					published: published.has(s.id)
 				};
 			});
-			const patients = groupByPatient(specimens).map((group) => ({
-				...group,
-				name: group.periods[0]?.samples[0]?.name
-			}));
-			return { labUnread, specimens, patients };
+			return { labUnread, specimens };
 		}
 	});
 }
@@ -64,11 +94,12 @@ export function labRecord(user: SessionUser, code: string) {
 		queryFn: async ({ signal, client }) => {
 			const item = await client.query({ ...specimen(user.id, code), staleTime: 0 });
 			const params = { specimen_id: item.id };
-			const [check, timeline, attempts, reports, patient] = await Promise.all([
+			const [check, timeline, attempts, reports, facilities, patient] = await Promise.all([
 				readApi(signal, '/api/v1/specimens/{specimen_id}/eligibility', '', params),
 				readApi(signal, '/api/v1/specimens/{specimen_id}/timeline', '', params),
 				readApi(signal, '/api/v1/test-results', '?specimen_id=' + item.id + '&limit=100'),
 				allPages((q) => readApi(signal, '/api/v1/reports', q + '&patient_id=' + item.patient_id)),
+				client.query(labFacilities(user)).catch(() => []),
 				readApi(signal, '/api/v1/patients/{patient_id}', '', { patient_id: item.patient_id }).catch(
 					(cause: unknown) => {
 						if (axios.isAxiosError(cause) && cause.response?.status === 404) return null;
@@ -76,6 +107,10 @@ export function labRecord(user: SessionUser, code: string) {
 					}
 				)
 			]);
+			const facilityName = (id: string | null) =>
+				facilities.find((f) => f.id === id)?.name ??
+				(id && id === user.cluster_id ? user.facility_name : null) ??
+				'—';
 			const result = attempts.at(0);
 			const attachments = result
 				? await readApi(signal, '/api/v1/test-results/{result_id}/attachments', '', {
@@ -84,7 +119,10 @@ export function labRecord(user: SessionUser, code: string) {
 				: [];
 			return {
 				item: check.specimen,
-				patientCode: patient?.code ?? item.patient_id,
+				originFacility: facilityName(check.specimen.origin_cluster_id),
+				examiningFacility: facilityName(check.specimen.examining_cluster_id),
+				patient,
+				patientCode: check.patient_code ?? patient?.code ?? item.qr_code,
 				check,
 				timeline,
 				result,
@@ -106,7 +144,8 @@ export function useRegisterSample() {
 		},
 		'specimens',
 		'dashboard',
-		'screening'
+		'screening',
+		'patients'
 	);
 }
 export type LabRecord = Awaited<

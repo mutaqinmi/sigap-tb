@@ -4,14 +4,15 @@
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-	import { labPatients, useRegisterSample } from '#lib/queries/lab.ts';
+	import Sheet from '#lib/components/Sheet.svelte';
+	import { labFacilities, labPatients, useRegisterSample } from '#lib/queries/lab.ts';
 	import { readApi } from '#lib/queries/read.ts';
 	import { screeningAnswers, screeningPayload } from '#lib/queries/screening.ts';
 	import { writable } from 'svelte/store';
 	import type { Schema } from '#lib/api.ts';
 
 	import Autocomplete from '#lib/components/Autocomplete.svelte';
-	import BottomBar from '#lib/components/BottomBar.svelte';
+
 	import Button from '#lib/components/Button.svelte';
 	import DateField from '#lib/components/DateField.svelte';
 	import DraftNotice from '#lib/components/DraftNotice.svelte';
@@ -57,6 +58,11 @@
 		.split(' ');
 	const initial = {
 		patientCode: '',
+		name: '',
+		gender: '',
+		birth: '',
+		phone: '',
+		examiner: '',
 		diabetes: '',
 		hiv: '',
 		smoker: '',
@@ -83,6 +89,8 @@
 	let failure = $state('');
 	let prefilled = $state(false);
 	let previous: { payload: string; key: string } | undefined;
+	const newPatient = 'Pasien baru';
+	const creating = $derived($form.patientCode === newPatient);
 	const patient = $derived(people.data?.find((person) => person.code === $form.patientCode));
 	const suggestions = $derived(
 		(people.data ?? [])
@@ -102,6 +110,17 @@
 			: '—'
 	);
 	const method = $derived(methodOf($form.period));
+	const facilities = createQuery(() => labFacilities(data.user));
+	let choosing = $state(false);
+	let choice = $state('');
+	const compatible = $derived(
+		(facilities.data ?? []).filter(
+			(f) =>
+				!f.supported_methods ||
+				f.supported_methods.includes(method === 'TCM' ? 'tcm' : 'mikroskopis')
+		)
+	);
+	const examiner = $derived(compatible.find((f) => f.id === $form.examiner));
 	const dirty = () =>
 		Object.entries($form).some(([k, v]) => v !== initial[k as keyof typeof initial]);
 	function keep() {
@@ -170,7 +189,19 @@
 		if (loading || register.isPending) return;
 		failure = '';
 		$errors = {};
-		if (!patient) {
+		if (creating) {
+			if (
+				!$form.name.trim() ||
+				!$form.gender ||
+				!$form.birth ||
+				$form.birth > today ||
+				($form.phone && !/^\+?[0-9]{7,15}$/.test($form.phone))
+			) {
+				show(0);
+				failure = 'Periksa nama, jenis kelamin, tanggal lahir, dan nomor HP pasien baru.';
+				return;
+			}
+		} else if (!patient) {
 			show(0);
 			$errors.patientCode = ['Pilih pasien yang terdaftar di fasilitas ini.'];
 			return;
@@ -187,6 +218,10 @@
 		const cluster = data.user.cluster_id;
 		if (!cluster) {
 			failure = 'Fasilitas pemeriksa belum dikonfigurasi.';
+			return;
+		}
+		if (!examiner) {
+			failure = 'Pilih faskes pemeriksa yang mendukung metode uji.';
 			return;
 		}
 		const v = $form;
@@ -209,7 +244,14 @@
 			other: v.complaint_other
 		});
 		const body: Schema['SpecimenRegistrationCreate'] = {
-			patient: { patient_id: patient.id },
+			patient: patient
+				? { patient_id: patient.id }
+				: {
+						name: v.name.trim(),
+						gender: v.gender === 'L' ? 'L' : 'P',
+						date_of_birth: v.birth,
+						phone_number: v.phone || null
+					},
 			screening: {
 				...screening,
 				diabetes_mellitus: answer(v.diabetes),
@@ -226,7 +268,7 @@
 					storage_method: v.storage === 'fridge' ? 'refrigerator' : 'suhu_ruangan',
 					test_method: method === 'TCM' ? 'tcm' : 'mikroskopis',
 					origin_cluster_id: cluster,
-					examining_cluster_id: cluster,
+					examining_cluster_id: examiner.id,
 					notes:
 						[
 							period === 'additional' ? 'Evaluasi bulan ke-' + v.evaluation_month : '',
@@ -265,8 +307,11 @@
 					{#if name === 'sex'}
 						<input
 							type="radio"
-							checked={patient?.gender === (option === 'Laki-laki' ? 'L' : 'P')}
-							disabled
+							checked={(creating ? $form.gender : patient?.gender) ===
+								(option === 'Laki-laki' ? 'L' : 'P')}
+							disabled={!creating}
+							name="gender"
+							onchange={() => ($form.gender = option === 'Laki-laki' ? 'L' : 'P')}
 							class="size-4 accent-primary"
 						/>
 					{:else}
@@ -295,7 +340,7 @@
 		>
 			<ArrowLeft size={22} />
 		</a>
-		<h1 class="text-lg font-bold">Sampel baru</h1>
+		<h1 class="text-xl font-semibold">Sampel baru</h1>
 	</header>
 
 	{#if restored}
@@ -344,12 +389,15 @@
 							<Autocomplete
 								id="patientCode"
 								name="patientCode"
-								label="Pasien"
+								label="ID Pasien"
 								placeholder="Cari nama, kode pasien atau nomor rekam medis"
 								inputmode="text"
 								maxlength={100}
 								bind:value={$form.patientCode}
-								items={suggestions}
+								items={[
+									...suggestions.slice(0, 3),
+									{ value: newPatient, label: newPatient, detail: 'ID dibuat saat pendaftaran' }
+								]}
 								error={$errors.patientCode}
 								oninput={lookup}
 								onselect={select}
@@ -358,32 +406,44 @@
 									Daftar pasien gagal dimuat.
 								</p>{:else if people.isPending || loading}<p role="status">
 									Memuat data…
-								</p>{:else if !suggestions.length}<p>
+								</p>{:else if !creating && !suggestions.length}<p>
 									Tidak ada pasien yang cocok di fasilitas ini.
 								</p>{/if}
 						</div>
 						<label class={caption}>
 							Nama Pasien
 							<input
-								value={patient?.name ?? ''}
-								readonly
-								placeholder="Terisi otomatis"
-								class="{locked} mt-1.5"
+								value={creating ? $form.name : (patient?.name ?? '')}
+								maxlength="150"
+								oninput={(e) => ($form.name = e.currentTarget.value)}
+								readonly={!creating}
+								placeholder={creating ? 'Ketik nama pasien' : 'Terisi otomatis'}
+								class="{creating ? box : locked} mt-1.5"
 							/>
 						</label>
 						{@render radios('sex', 'Jenis Kelamin', ['Laki-laki', 'Perempuan'])}
 						<label class={caption}>
 							Tanggal Lahir
 							<input
-								value={birthDate}
-								readonly
+								type={creating ? 'date' : 'text'}
+								value={creating ? $form.birth : birthDate}
+								max={today}
+								oninput={(e) => ($form.birth = e.currentTarget.value)}
+								readonly={!creating}
 								placeholder="Terisi otomatis"
-								class="{locked} mt-1.5"
+								class="{creating ? box : locked} mt-1.5"
 							/>
 						</label>
 						<label class={caption}>
 							No HP
-							<input readonly value={patient?.phone_number ?? '—'} class="{locked} mt-1.5" />
+							<input
+								type="tel"
+								placeholder="+62"
+								readonly={!creating}
+								value={creating ? $form.phone : (patient?.phone_number ?? '—')}
+								oninput={(e) => ($form.phone = e.currentTarget.value)}
+								class="{creating ? box : locked} mt-1.5"
+							/>
 						</label>
 					</div>
 
@@ -474,9 +534,29 @@
 							{/each}
 						</fieldset>
 						<label class={caption}>
-							Faskes asal dan pemeriksa
+							Faskes asal
 							<input value={data.user.facility_name ?? '—'} readonly class="{locked} mt-1.5" />
 						</label>
+						<div>
+							<span class={caption}>Faskes pemeriksa</span>
+							<button
+								type="button"
+								class="{box} mt-1.5 text-left"
+								onclick={() => {
+									choice = examiner?.id ?? '';
+									choosing = true;
+								}}
+							>
+								{examiner?.name ?? 'Pilih faskes pemeriksa'} <span class="float-right">›</span>
+							</button>
+							{#if facilities.isError}<button
+									type="button"
+									class="text-sm text-primary"
+									onclick={() => facilities.refetch()}
+								>
+									Muat ulang faskes
+								</button>{/if}
+						</div>
 						<label class={caption}>
 							Catatan (opsional)
 							<textarea
@@ -496,14 +576,15 @@
 				hidden={step !== 1}
 				class="step mt-5 rounded-field border border-line bg-surface p-1"
 			>
-				<h2 class="px-2 py-2 text-sm font-bold">Isi Sesuai Pengalaman Anda</h2>
+				<h2 class="px-2 py-2 text-sm font-bold">Isi Sesuai Pengalaman Pasien</h2>
 				<div class="grid gap-4 rounded-field border border-line bg-white p-3">
 					<ExperienceQuestions bind:answers={$form} errors={$errors} filledByPatient={prefilled} />
 				</div>
 			</div>
 		</div>
 
-		{#if failure}<p role="alert" class="pb-24 text-sm text-red-700">{failure}</p>{/if}<BottomBar>
+		{#if failure}<p role="alert" class="pb-24 text-sm text-red-700">{failure}</p>{/if}
+		<div class="mt-auto flex gap-3 pb-4">
 			<Button
 				type="button"
 				variant="outline"
@@ -515,10 +596,35 @@
 			<Button type="submit" disabled={register.isPending || loading || people.isPending}>
 				{step < 2 ? 'Selanjutnya' : 'Buat QR Code'}
 			</Button>
-		</BottomBar>
+		</div>
 	</form>
 </div>
 
+<Sheet bind:open={choosing} label="Pilih Faskes Pemeriksa">
+	<h2 class="text-lg font-semibold">Pilih Faskes Pemeriksa</h2>
+	{#each [true, false] as local (local)}
+		<h3 class="mt-4 mb-2 text-sm font-semibold">
+			{local ? 'Sama dengan faskes asal' : 'Faskes lain'}
+		</h3>
+		{#each compatible.filter((f) => (f.id === data.user.cluster_id) === local) as f (f.id)}
+			<label class="{card} mb-2">
+				<input type="radio" bind:group={choice} value={f.id} />{f.name}
+			</label>
+		{:else}<p class="text-sm text-muted">Tidak tersedia untuk metode ini.</p>{/each}
+	{/each}
+	<Button
+		class="mt-4"
+		disabled={!compatible.some((f) => f.id === choice)}
+		onclick={() => {
+			$form.examiner = choice;
+			choosing = false;
+			failure = '';
+		}}
+	>
+		Pilih
+	</Button>
+	<Button variant="outline" class="mt-3" onclick={() => (choosing = false)}>Batal</Button>
+</Sheet>
 <LeaveGuard active={() => !sent && dirty()} onsave={keep} ondiscard={() => dropDraft(draftKey)} />
 
 <style>

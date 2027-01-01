@@ -2,9 +2,12 @@
 	import { Calendar, Clock } from '@lucide/svelte';
 	import { onMount, untrack } from 'svelte';
 	import { page } from '$app/state';
-	import { superForm, type Infer, type SuperValidated } from 'sveltekit-superforms';
-	import { zod4Client } from 'sveltekit-superforms/adapters';
-	import BottomBar from '#lib/components/BottomBar.svelte';
+	import { writable } from 'svelte/store';
+	import { api, type Schema } from '#lib/api.ts';
+	import { useWrite } from '#lib/queries/mutations.ts';
+	import { todayJakarta, nowJakarta } from '#lib/schemas/schedule.ts';
+	import type { LabRecord } from '#lib/queries/lab.ts';
+
 	import Button from '#lib/components/Button.svelte';
 	import Dialog from '#lib/components/Dialog.svelte';
 	import DraftNotice from '#lib/components/DraftNotice.svelte';
@@ -13,41 +16,111 @@
 	import FieldError from '#lib/components/FieldError.svelte';
 	import FieldSelect from '#lib/components/FieldSelect.svelte';
 	import FilePicker from '#lib/components/FilePicker.svelte';
-	import { resultSchema } from '#lib/schemas/result.ts';
+	import { assayFields, resultSchema } from '#lib/schemas/result.ts';
 	import { QUANTITY_OPTIONS, RIFAMPICIN_OPTIONS } from '#lib/specimens.ts';
 
-	type Props = {
-		data: SuperValidated<Infer<typeof resultSchema>>;
-		patientId: string;
-		supervisors: string[];
-		today: string;
-		savedFile?: string;
-		username: string;
+	let {
+		record,
+		username,
+		ondone
+	}: { record: LabRecord; username: string; ondone: (uploadFailed: boolean) => void } = $props();
+	const today = todayJakarta();
+	const initial = {
+		date: today,
+		time: nowJakarta(),
+		outcome: '',
+		supervisor: '',
+		quantity: '',
+		rifampicin: '',
+		notes: '',
+		file: undefined as File | undefined
 	};
-
-	let { data, patientId, supervisors, today, savedFile, username }: Props = $props();
-
-	const initial = untrack(() => ({ ...data.data }));
+	const form = writable({ ...initial });
+	const errors = writable<Partial<Record<keyof typeof initial, string[]>>>({});
+	const tcm = $derived(record.item.test_method === 'tcm');
+	const detected = $derived($form.outcome === 'positif');
+	const outcomes = [
+		{ value: 'positif', label: 'Terdeteksi' },
+		{ value: 'negatif', label: 'Tidak Terdeteksi' },
+		{ value: 'invalid', label: 'Invalid' },
+		{ value: 'error', label: 'Error' },
+		{ value: 'no_result', label: 'No Result' }
+	];
 	const draftKey = untrack(() => `${username}:result:${page.url.pathname}`);
 
 	let restored = $state(false);
 	let confirmReset = $state(false);
 	let sent = false;
 
-	const { form, errors, message, submitting, enhance, reset } = superForm(
-		untrack(() => data),
-		{
-			validators: zod4Client(resultSchema),
-			resetForm: false,
-			onResult({ result }) {
-				if (result.type !== 'redirect') return;
-				sent = true;
-				dropDraft(draftKey);
+	const save = useWrite(
+		async ({ body, file }: { body: Schema['TestResultCreate']; file?: File }) => {
+			const { data } = await api.post<Schema['TestResultRead']>('/test-results', body);
+			let uploadFailed = false;
+			if (file) {
+				const attachment = new FormData();
+				attachment.append('file', file);
+				try {
+					await api.post('/test-results/' + data.id + '/attachments', attachment);
+				} catch {
+					// The result is committed. Retry only the attachment from the saved result.
+					uploadFailed = true;
+				}
 			}
-		}
+			if (body.technical_outcome === 'valid' && !uploadFailed) {
+				try {
+					await api.post('/reports/drafts', { test_result_id: data.id });
+				} catch {
+					// The committed result can be used to retry draft creation.
+				}
+			}
+			sent = true;
+			dropDraft(draftKey);
+			ondone(uploadFailed);
+		},
+		'specimens',
+		'dashboard',
+		'reports'
 	);
-
-	const FIELDS = ['date', 'time', 'supervisor', 'quantity', 'rifampicin', 'notes'] as const;
+	function submit(event: SubmitEvent) {
+		event.preventDefault();
+		if (save.isPending || !record.item.test_method) return;
+		const parsed = resultSchema.safeParse($form);
+		if (!parsed.success) {
+			$errors = parsed.error.flatten().fieldErrors;
+			return;
+		}
+		const {
+			date,
+			time,
+			outcome,
+			quantity: amount,
+			rifampicin: resistance,
+			notes,
+			file
+		} = parsed.data;
+		$errors = {};
+		const { item, result } = record;
+		const body: Schema['TestResultCreate'] = {
+			specimen_id: item.id,
+			exam_date: date,
+			exam_time: time,
+			method: tcm ? 'tcm' : 'bta',
+			previous_attempt_id: result?.id ?? null,
+			reviewer_id: $form.supervisor || null,
+			...assayFields({ outcome, quantity: amount, rifampicin: resistance }, tcm),
+			notes: notes.trim() || null
+		};
+		save.mutate({ body, file });
+	}
+	const FIELDS = [
+		'date',
+		'time',
+		'supervisor',
+		'outcome',
+		'quantity',
+		'rifampicin',
+		'notes'
+	] as const;
 	const dirty = () => Boolean($form.file) || FIELDS.some((name) => $form[name] !== initial[name]);
 
 	onMount(() => {
@@ -59,7 +132,9 @@
 
 	function clear() {
 		dropDraft(draftKey);
-		reset();
+		$form = { ...initial };
+		$errors = {};
+		save.reset();
 		// A new file is not part of the data that reset() restores
 		$form.file = undefined;
 		restored = false;
@@ -90,13 +165,7 @@
 	const overlay = 'absolute inset-0 size-full cursor-pointer opacity-0';
 </script>
 
-<form
-	method="POST"
-	action="?/save"
-	enctype="multipart/form-data"
-	class="form flex flex-1 flex-col"
-	use:enhance
->
+<form onsubmit={submit} class="form flex flex-1 flex-col">
 	<div class="pb-6">
 		{#if restored}
 			<div class="mb-3"><DraftNotice onremove={clear} /></div>
@@ -104,14 +173,14 @@
 		<section class="rounded-lg border border-[#eaeaea] bg-[#f6f6f6] p-0.75">
 			<h2 class="px-2.5 py-1.5 text-sm font-semibold">Input Hasil Pemeriksaan</h2>
 			<div class="grid gap-4 rounded-[5px] border border-[#eaeaea] bg-white p-2.5">
-				<label class="block">
+				<div class="block">
 					<span class={label}>ID Pasien</span>
-					<input
-						value={patientId}
-						disabled
-						class="mt-1.5 h-11.5 w-full rounded-[10px] border-2 border-[#e8e8e8] bg-[#f2f2f2] px-3.5 text-sm text-neutral-400"
-					/>
-				</label>
+					<span
+						class="mt-1.5 flex min-h-11.5 items-center rounded-[10px] border-2 border-[#e8e8e8] bg-[#f2f2f2] px-3.5 text-sm wrap-anywhere text-neutral-600"
+					>
+						{record.patientCode}
+					</span>
+				</div>
 
 				<label class="block">
 					<span class={label}>Tanggal pemeriksaan</span>
@@ -149,10 +218,16 @@
 				<FieldSelect
 					name="supervisor"
 					label="Penanggungjawab lab"
-					placeholder="Pilih dokter/penanggungjawab"
-					options={supervisors.map((name) => ({ value: name, label: name }))}
-					error={$errors.supervisor}
+					placeholder="Pilih penanggungjawab"
+					options={(record.check.reviewers ?? []).map((r) => ({ value: r.id, label: r.full_name }))}
 					bind:value={$form.supervisor}
+				/>
+				<FieldSelect
+					name="outcome"
+					label="Mycobacterium tuberculosis"
+					options={outcomes}
+					error={$errors.outcome}
+					bind:value={$form.outcome}
 				/>
 				<div>
 					<FilePicker
@@ -160,28 +235,26 @@
 						error={$errors.file}
 						bind:file={() => $form.file ?? null, (value) => ($form.file = value ?? undefined)}
 					/>
-					{#if savedFile && !$form.file}
-						<p class="mt-1 text-xs text-neutral-400 italic">
-							Tersimpan: {savedFile}. Unggah file baru untuk mengganti.
-						</p>
-					{/if}
 				</div>
-				<FieldSelect
-					name="quantity"
-					label="Kuantitas"
-					hint="Hanya jika terdeteksi"
-					options={QUANTITY_OPTIONS}
-					error={$errors.quantity}
-					bind:value={$form.quantity}
-				/>
-				<FieldSelect
-					name="rifampicin"
-					label="Resistensi rifampisin"
-					hint="Hanya jika terdeteksi"
-					options={RIFAMPICIN_OPTIONS}
-					error={$errors.rifampicin}
-					bind:value={$form.rifampicin}
-				/>
+				{#if tcm}
+					<FieldSelect
+						name="quantity"
+						label="Kuantitas"
+						hint="Hanya jika terdeteksi"
+						disabled={!detected}
+						options={QUANTITY_OPTIONS}
+						error={$errors.quantity}
+						bind:value={$form.quantity}
+					/>
+					<FieldSelect
+						name="rifampicin"
+						label="Resistensi rifampisin"
+						hint="Hanya jika terdeteksi"
+						disabled={!detected}
+						options={RIFAMPICIN_OPTIONS}
+						error={$errors.rifampicin}
+						bind:value={$form.rifampicin}
+					/>{/if}
 
 				<label class="block">
 					<span class={label}>Catatan / Keterangan</span>
@@ -197,23 +270,25 @@
 			</div>
 		</section>
 
-		{#if $message}
-			<p role="alert" class="pt-3 text-sm text-red-700">{$message}</p>
+		{#if save.isError}
+			<p role="alert" class="pt-3 text-sm text-red-700">
+				Hasil gagal disimpan. Periksa isian dan coba lagi.
+			</p>
 		{/if}
 	</div>
 
-	<BottomBar>
-		<Button
-			type="button"
-			variant="outline"
-			class="w-1/3! shrink-0 border-2"
-			disabled={$submitting}
-			onclick={() => (dirty() ? (confirmReset = true) : clear())}
-		>
-			Reset
-		</Button>
-		<Button type="submit" disabled={$submitting}>Simpan dan Kirim</Button>
-	</BottomBar>
+	<Button type="submit" disabled={save.isPending || !record.item.test_method}>
+		Simpan dan Kirim
+	</Button>
+	<Button
+		type="button"
+		variant="outline"
+		class="mt-3"
+		disabled={save.isPending}
+		onclick={() => (dirty() ? (confirmReset = true) : clear())}
+	>
+		Reset
+	</Button>
 </form>
 
 <LeaveGuard
