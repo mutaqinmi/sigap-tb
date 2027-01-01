@@ -9,12 +9,10 @@ export const load: PageServerLoad = async ({ url }) => {
 	return {
 		form: await superValidate(zod4(loginSchema)),
 		passwordChanged: url.searchParams.has('reset'),
-		demos: import.meta.env.DEV
-			? DEMO_ACCOUNTS.slice(0, 3).map((account) => ({
-					label: ROLE_LABELS[account.role],
-					username: account.username,
-					password: account.password
-				}))
-			: []
+		demos: DEMO_ACCOUNTS.slice(0, 3).map((account) => ({
+			label: ROLE_LABELS[account.role],
+			username: account.username,
+			password: account.password
+		}))
 	};
 };
