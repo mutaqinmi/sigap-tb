@@ -41,11 +41,3 @@ def run_graph(builder, row, command, *, retain=True, validate=None):
     else:
         row.checkpoint = None
     return result
-
-
-def saved_turns(row):
-    if not row or not row.checkpoint:
-        return []
-    serializer = JsonPlusSerializer(allowed_msgpack_modules=[])
-    checkpoint, _, _ = serializer.loads_typed(("msgpack", row.checkpoint))
-    return checkpoint["channel_values"].get("turns", [])

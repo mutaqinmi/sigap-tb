@@ -6,7 +6,7 @@ Asisten Keluhan uses the LangGraph workflow in `app/core/agent/intake.py`.
 The web client sets `conversational: true` on complaint chat requests.
 A greeting or a clarification returns a reply without a complaint ID. A completed
 report stores the patient's messages, the summary and verified excerpts in the
-same transaction as the staff inbox event. Each handoff starts a fresh draft.
+same transaction as the staff inbox event. Related updates can amend a report awaiting staff review.
 An explicit emergency bypasses Gemini. If generation fails, the patient can type
 `kirim keluhan` to send the draft verbatim. No appointment is booked by chat.
 
@@ -144,8 +144,49 @@ is independently available. There is no automatic retry of a failed job.
 
 ## API and recovery
 
-GET `/api/v1/agent/complaint-history?patient_id=UUID` returns the last 24 exchanges
-in the owner's latest non-simulation complaint conversation for that patient.
+GET `/api/v1/agent/complaint-history?patient_id=UUID` returns the newest 40
+exchanges across the owner's real complaint threads for that patient. Each
+page is chronological. Pass the response's `before` cursor to load an older
+page. The optional `limit` is between 1 and 100. The web client uses `active_only=true` to display only the current conversation, including on upward scroll.
+Archived exchanges remain available to the same owner through the unfiltered API.
+
+**Keluhan baru** calls `POST /api/v1/agent/threads/{thread_id}/close` with
+`expected_version` from the active page. The web client confirms before
+abandoning a draft. A closed chat has no active checkpoint. Its submitted
+complaint and any pending Programer review remain intact. A stale version
+returns 409. The next message creates a thread.
+
+After a non-emergency handoff the assistant asks “Ada keluhan lain?”.
+A standalone “Tidak” or “Sudah” directly after that prompt ends the chat
+without a model call or another complaint. The reply sets `chat_closed`.
+An answer to a clarification does not end a draft.
+
+Migration `c21db4f09e37` adds `agent_messages` and a single active draft or
+submitted thread per owner and patient. Each accepted turn persists the
+message and reply together. Legacy checkpoints contain at most 24 exchanges
+each. The importer preserves their order and uses the thread creation time
+because individual turn timestamps were unavailable. A downgrade removes
+the timeline. Back up before migrating. Apply the migration before deploying
+the new API and web client together.
+
+A conversational POST returns `turn_id` and the current `thread_id`. Clients
+must adopt the returned thread when the server switches sessions. A stale
+thread or duplicate key returns 409. Reload history before retrying. Starting
+a message with `Keluhan baru` explicitly starts a separate complaint. Prior
+draft messages remain visible in history. The existing SQL transaction also
+persists the LangGraph draft checkpoint. The graph's 24-turn intake limit
+applies to a single draft and does not truncate the timeline.
+
+With reasoning enabled, Gemini may see up to the last 4,000 characters of
+the current unreviewed report after basic masking to distinguish a follow-up
+from a new complaint. An explicit new complaint skips that context. A
+follow-up appends the patient's words, updates the summary, invalidates any
+pending proposal, requeues the review and marks the original pending notice
+unread. A different topic starts a separate session. After staff decide,
+approve or reject, the next message rotates to a fresh thread. Emergency
+reports are kept separate from subsequent updates.
+
+
 POST `/api/v1/complaints/{id}/decision` accepts Programer actions `periksa`
 and `darurat`. The first records follow-up and the second marks an emergency.
 

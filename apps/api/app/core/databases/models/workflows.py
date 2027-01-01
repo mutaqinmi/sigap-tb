@@ -3,6 +3,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     JSON,
+    BigInteger,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -109,7 +110,33 @@ class Notification(Record, Base):
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class AgentMessage(Base):
+    """An accepted request and its reply are committed as a single exchange."""
+
+    __tablename__ = "agent_messages"
+    __table_args__ = (UniqueConstraint("thread_id", "request_key"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    thread_id: Mapped[UUID] = mapped_column(
+        ForeignKey("agent_threads.id", ondelete="CASCADE"), index=True
+    )
+    request_key: Mapped[str]
+    message: Mapped[str]
+    reply: Mapped[str]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class AgentThread(Record, Base):
+    __table_args__ = (
+        Index(
+            "uq_open_complaint_chat",
+            "owner_id",
+            "patient_id",
+            unique=True,
+            postgresql_where=text("chat_state IN ('draft','submitted')"),
+        ),
+        CheckConstraint("chat_state IN ('draft','submitted','closed')", name="ck_chat_state"),
+    )
+    chat_state: Mapped[str | None]
     checkpoint: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     __tablename__ = "agent_threads"
     owner_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))

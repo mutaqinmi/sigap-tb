@@ -2,9 +2,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from sqlalchemy import select
-from core.agent.checkpoints import saved_turns
-from core.agent.intake import intake
+from core.services.conversations import active_thread, history, converse, close_chat
 from core.agent.clinical import acknowledgement
 from core.databases.engine import get_db
 from core.databases.models import User, UserRole
@@ -15,7 +13,7 @@ from core.services.clinical import resume_review
 from core.services.complaints import SAFETY_MESSAGE, emergency, record_complaint
 from core.services.events import audit
 from core.services.patient_access import get_accessible_patient
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from langgraph.types import Command
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
@@ -40,11 +38,15 @@ class ThreadRead(ThreadCreate):
 
 
 class ChatTurn(BaseModel):
+    id: int
     message: str
     reply: str
 
 
 class ComplaintHistory(BaseModel):
+    version: int | None = None
+    draft: bool = False
+    before: int | None = None
     thread_id: UUID | None
     turns: list[ChatTurn]
 
@@ -72,6 +74,10 @@ class Action(BaseModel):
 
 
 class Reply(BaseModel):
+    chat_closed: bool = False
+    draft: bool = False
+    thread_id: UUID | None = None
+    turn_id: int | None = None
     status: Literal["completed", "interrupted"]
     reply: str | None = None
     actions: list[Action] | None = None
@@ -121,22 +127,46 @@ def new_thread(payload: ThreadCreate, db: DB, user: Actor):
     return thread
 
 
+@agent_router.post("/threads/{thread_id}/close")
+def close_complaint_chat(
+    thread_id: UUID, payload: Version, db: DB, user: Actor
+) -> ComplaintHistory:
+    thread, _ = owned(db, user, thread_id)
+    if (
+        thread.purpose != "complaint"
+        or thread.simulation
+        or thread.chat_state not in ("draft", "submitted")
+        or thread.version != payload.expected_version
+    ):
+        raise HTTPException(409, "Conversation changed. Reload the conversation.")
+    close_chat(thread)
+    db.commit()
+    return ComplaintHistory(thread_id=None, turns=[])
+
+
 @agent_router.get("/complaint-history")
-def complaint_history(patient_id: UUID, db: DB, user: Actor) -> ComplaintHistory:
+def complaint_history(
+    patient_id: UUID,
+    db: DB,
+    user: Actor,
+    active_only: bool = False,
+    before: int | None = Query(None, ge=1),
+    limit: int = Query(40, ge=1, le=100),
+) -> ComplaintHistory:
     get_accessible_patient(db, patient_id, user)
-    row = db.scalar(
-        select(AgentThread)
-        .where(
-            AgentThread.owner_id == user.id,
-            AgentThread.patient_id == patient_id,
-            AgentThread.purpose == "complaint",
-            AgentThread.simulation.is_(False),
-            AgentThread.checkpoint.is_not(None),
-        )
-        .order_by(AgentThread.created_at.desc())
-        .limit(1)
+    thread = active_thread(db, user.id, patient_id)
+    if active_only and not thread:
+        return ComplaintHistory(thread_id=None, turns=[])
+    rows, cursor = history(
+        db, user.id, patient_id, before, limit, thread_id=thread.id if active_only else None
     )
-    return ComplaintHistory(thread_id=row.id if row else None, turns=saved_turns(row))
+    return ComplaintHistory(
+        thread_id=thread.id if thread else None,
+        version=thread.version if thread else None,
+        draft=bool(thread and thread.chat_state == "draft"),
+        before=cursor,
+        turns=[ChatTurn(id=row.id, message=row.message, reply=row.reply) for row in rows],
+    )
 
 
 def _extract_text(content) -> str:
@@ -261,29 +291,22 @@ def chat_agent(
         if not key:
             raise HTTPException(422, "Idempotency-Key required")
         if payload.conversational:
-            if any(turn["key"] == key for turn in saved_turns(thread)):
-                raise HTTPException(409, "Message already received")
-            result = intake(db, thread, patient, payload.message, key)
-            complaint = None
-            if result["submit"]:
-                assessment = {
-                    "intake": result["intake"],
-                    "summary": result["intake"]["summary"],
-                    "outcome": "emergency" if result["urgent"] else "review",
-                }
-                complaint = record_complaint(
-                    db, user, patient, result["content"], key, thread.id, assessment=assessment
-                )
-            thread.version += 1
+            thread, turn, complaint, urgent = converse(
+                db, user, patient, thread, payload.message, key
+            )
             db.commit()
             return Reply(
                 status="completed",
                 simulation=False,
                 version=thread.version,
+                thread_id=thread.id,
+                turn_id=turn.id,
+                chat_closed=thread.chat_state == "closed",
+                draft=thread.chat_state == "draft",
                 complaint_id=complaint.id if complaint else None,
-                reply=result["reply"],
-                route="emergency" if result["urgent"] else "complaint",
-                needs_human_review=result["submit"],
+                reply=turn.reply,
+                route="emergency" if urgent else "complaint",
+                needs_human_review=complaint is not None,
             )
         complaint = record_complaint(db, user, patient, payload.message, key, thread.id)
         thread.version += 1

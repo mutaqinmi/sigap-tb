@@ -55,7 +55,7 @@ class Contract(unittest.TestCase):
                 ids.append(operation["operationId"])
                 if path not in ("/api/v1/", "/api/v1/auth/login"):
                     self.assertTrue(operation.get("security"), path)
-        self.assertEqual(len(ids), 97)
+        self.assertEqual(len(ids), 98)
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(list(paths["/api/v1/auth/logout"]), ["post"])
 
@@ -991,6 +991,179 @@ class Workflow(unittest.TestCase):
             "darurat",
         )
         self.assertEqual(self.call("complaints?reviewed=false"), [])
+
+    def test_close_active_complaint(self):
+        url = "agent/complaint-history?patient_id=" + self.patient
+        tid = self.call("agent/threads", dict(patient_id=self.patient, purpose="complaint"), 201)[
+            "id"
+        ]
+        data = dict(thread_id=tid, message="Draf", conversational=True)
+        first = self.call("agent/chat", data, headers={"Idempotency-Key": "draft"})
+        current = self.call(url + "&active_only=true")
+        self.assertTrue(current["draft"])
+        close = "agent/threads/" + tid + "/close"
+        payload = dict(expected_version=first["version"])
+        self.as_role("foreign_patient")
+        self.call(close, payload, 404)
+        self.as_role("pasien")
+        self.call(close, dict(expected_version=first["version"] - 1), 409)
+        self.call(close, payload)
+        self.call(close, payload, 409)
+        self.assertEqual(self.call(url + "&active_only=true")["turns"], [])
+        self.call("agent/chat", data, 409, headers={"Idempotency-Key": "stale"})
+        self.assertEqual(len(self.call(url)["turns"]), 1)
+        self.as_role("programer")
+        self.assertEqual(self.call("complaints"), [])
+
+    def test_closing_question(self):
+        from unittest.mock import patch
+        from core.agent.intake import Response
+
+        url = "agent/complaint-history?patient_id=" + self.patient + "&active_only=true"
+        for answer in ("Tidak", "Sudah, terima kasih."):
+            thread = self.call(
+                "agent/threads", dict(patient_id=self.patient, purpose="complaint"), 201
+            )["id"]
+
+            def send(text):
+                return self.call(
+                    "agent/chat",
+                    dict(thread_id=thread, message=text, conversational=True),
+                    headers={"Idempotency-Key": str(uuid4())},
+                )
+
+            with (
+                patch.dict(os.environ, CLINICAL_REASONING="1"),
+                patch("core.agent.intake.generate_turn") as model,
+            ):
+                model.side_effect = [
+                    Response(intent="clarify", reply="Ada tambahan?", summary="", quotes=[]),
+                    Response(intent="submit", reply="", summary="Uji", quotes=[]),
+                    Response(intent="follow_up", reply="", summary="Uji kedua", quotes=[]),
+                ]
+                send("Pesan pertama")
+                handoff = send("Tidak")
+                self.assertFalse(handoff["chat_closed"])
+                self.assertTrue(handoff["reply"].endswith("Ada keluhan lain?"))
+                update = send("Tidak bisa tidur")
+                self.assertEqual(update["complaint_id"], handoff["complaint_id"])
+                self.assertFalse(update["chat_closed"])
+                finish = send(answer)
+                self.assertTrue(finish["chat_closed"])
+                self.assertIsNone(finish["complaint_id"])
+                self.assertEqual(model.call_count, 3)
+                self.assertEqual(self.call(url)["turns"], [])
+        self.as_role("programer")
+        self.assertEqual(len(self.call("complaints")), 2)
+
+    def test_continuous_conversation(self):
+        from unittest.mock import patch
+        from core.agent.intake import Response
+
+        thread = self.call(
+            "agent/threads", dict(patient_id=self.patient, purpose="complaint"), 201
+        )["id"]
+        url = "agent/complaint-history?patient_id=" + self.patient
+
+        def send(tid, message, key, code=200):
+            return self.call(
+                "agent/chat",
+                dict(thread_id=tid, message=message, conversational=True),
+                code,
+                headers={"Idempotency-Key": key},
+            )
+
+        def response(intent, summary=""):
+            return Response(intent=intent, reply="Lanjut", summary=summary, quotes=[])
+
+        with (
+            patch.dict(os.environ, CLINICAL_REASONING="1"),
+            patch("core.agent.intake.generate_turn") as model,
+        ):
+            model.side_effect = [
+                response("submit", "Laporan awal"),
+                response("follow_up", "Laporan diperbarui"),
+                response("clarify"),
+                response("submit", "Topik lain"),
+                response("greeting"),
+            ]
+            initial = send(thread, "Pesan pertama", "1")
+            update = send(thread, "Tambahan", "2")
+            self.assertEqual(initial["complaint_id"], update["complaint_id"])
+            self.assertEqual(model.call_args.args[0]["previous_report"], "Pesan pertama")
+            next_id = send(thread, "Topik lain", "3")["thread_id"]
+            self.assertNotEqual(thread, next_id)
+            send(thread, "Stale", "4", 409)
+            send(next_id, "Duplikat", "2", 409)
+            second = send(next_id, "Kemarin", "4")
+            self.assertIsNone(model.call_args.args[0]["previous_report"])
+            self.assertEqual(model.call_args.args[0]["conversation"][0]["message"], "Topik lain")
+            self.assertNotEqual(initial["complaint_id"], second["complaint_id"])
+            self.as_role("programer")
+            self.assertEqual(len(self.call("complaints")), 2)
+            first = self.call("complaints/" + initial["complaint_id"])
+            self.assertEqual(first["content"], "Pesan pertama\nTambahan")
+            self.assertEqual(first["intake"]["summary"], "Laporan diperbarui")
+            self.call("complaints/" + second["complaint_id"] + "/decision", dict(action="periksa"))
+            self.as_role("pasien")
+            fresh = send(next_id, "Halo", "5")
+            self.assertIsNone(model.call_args.args[0]["previous_report"])
+            self.assertNotEqual(fresh["thread_id"], next_id)
+        latest = self.call(url + "&limit=2")
+        self.assertEqual(latest["thread_id"], fresh["thread_id"])
+        older = self.call(url + "&before=" + str(latest["before"]))
+        self.assertIsNone(older["before"])
+        self.assertEqual(
+            [x["message"] for x in older["turns"] + latest["turns"]],
+            ["Pesan pertama", "Tambahan", "Topik lain", "Kemarin", "Halo"],
+        )
+        self.as_role("foreign_patient")
+        self.call(url, code=404)
+        self.assertEqual(
+            self.call("agent/complaint-history?patient_id=" + self.foreign_patient)["turns"], []
+        )
+
+    def test_long_history_and_reset(self):
+        from unittest.mock import patch
+        from core.agent.intake import Response
+
+        thread = self.call(
+            "agent/threads", dict(patient_id=self.patient, purpose="complaint"), 201
+        )["id"]
+        with (
+            patch.dict(os.environ, CLINICAL_REASONING="1"),
+            patch("core.agent.intake.generate_turn") as model,
+        ):
+            model.return_value = Response(intent="greeting", reply="Halo", summary="", quotes=[])
+            for i in range(26):
+                self.call(
+                    "agent/chat",
+                    dict(thread_id=thread, conversational=True, message=str(i)),
+                    headers={"Idempotency-Key": str(i)},
+                )
+            self.call(
+                "agent/chat",
+                dict(thread_id=thread, conversational=True, message="0"),
+                409,
+                headers={"Idempotency-Key": "0"},
+            )
+            self.assertEqual(model.call_count, 26)
+            model.return_value = Response(intent="clarify", reply="Detail?", summary="", quotes=[])
+            self.call(
+                "agent/chat",
+                dict(thread_id=thread, conversational=True, message="Sebelumnya"),
+                headers={"Idempotency-Key": "draft"},
+            )
+            result = self.call(
+                "agent/chat",
+                dict(thread_id=thread, conversational=True, message="Keluhan baru"),
+                headers={"Idempotency-Key": "reset"},
+            )
+            self.assertNotEqual(thread, result["thread_id"])
+            self.assertEqual(model.call_args.args[0]["conversation"], [])
+        turns = self.call("agent/complaint-history?patient_id=" + self.patient)["turns"]
+        self.assertEqual(len(turns), 28)
+        self.assertEqual(turns[0]["message"], "0")
 
     def test_conversation_provider_failure(self):
         from unittest.mock import patch
