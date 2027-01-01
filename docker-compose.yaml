@@ -3,8 +3,6 @@ services:
     image: pgvector/pgvector:pg19
     env_file:
       - .env
-    ports:
-      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
@@ -39,6 +37,22 @@ services:
       - "3000:3000"
     depends_on:
       - api
+
+  caddy:
+    image: caddy:alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - web
+      - api
   
 volumes:
   pgdata:
+  caddy_data:
+  caddy_config:
