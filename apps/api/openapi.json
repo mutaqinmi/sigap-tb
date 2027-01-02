@@ -2348,6 +2348,10 @@
             "title": "Phone Number"
           },
           "stage": {
+            "enum": [
+              "terduga",
+              "terindikasi"
+            ],
             "title": "Stage",
             "type": "string"
           }
@@ -2487,6 +2491,14 @@
             ],
             "title": "Phone Number"
           },
+          "stage": {
+            "enum": [
+              "terduga",
+              "terindikasi"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
           "updated_at": {
             "format": "date-time",
             "title": "Updated At",
@@ -2510,6 +2522,7 @@
           "email",
           "code",
           "clinical_status",
+          "stage",
           "user_id",
           "cluster_id",
           "medical_record_number",
@@ -5095,15 +5108,7 @@
         "additionalProperties": false,
         "properties": {
           "patient": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ExistingPatient"
-              },
-              {
-                "$ref": "#/components/schemas/PatientCreate"
-              }
-            ],
-            "title": "Patient"
+            "$ref": "#/components/schemas/ExistingPatient"
           },
           "screening": {
             "anyOf": [
@@ -10817,6 +10822,114 @@
           }
         ],
         "summary": "Unlink",
+        "tags": [
+          "patients"
+        ]
+      }
+    },
+    "/api/v1/patients/{patient_id}/indicate": {
+      "post": {
+        "operationId": "mark_indicated_api_v1_patients__patient_id__indicate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "patient_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Patient Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientRead"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Missing or expired credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Insufficient permissions or disallowed origin"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Resource unavailable in the current scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Conflicting state, version, quota or duplicate"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Dependent service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Mark Indicated",
         "tags": [
           "patients"
         ]

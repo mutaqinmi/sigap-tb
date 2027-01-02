@@ -96,7 +96,7 @@ class PatientListItem(BaseModel):
     gender: str | None
     date_of_birth: date | None
     phone_number: str | None
-    stage: str
+    stage: Literal["terduga", "terindikasi"]
     has_result: bool
 
 
@@ -165,6 +165,7 @@ class PatientRead(BaseModel):
     email: str | None
     code: str
     clinical_status: str | None
+    stage: Literal["terduga", "terindikasi"]
     user_id: UUID | None
     cluster_id: UUID | None
     medical_record_number: str | None
@@ -224,7 +225,7 @@ class ExistingPatient(BaseModel):
 
 class SpecimenRegistrationCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    patient: ExistingPatient | PatientCreate
+    patient: ExistingPatient
     screening: PatientScreeningCreate | None = None
     screening_id: UUID | None = None
     specimens: list[SpecimenRegistrationItem] = Field(min_length=1, max_length=50)
@@ -244,8 +245,6 @@ class SpecimenRegistrationCreate(BaseModel):
                 if isinstance(data["categories"], list)
                 else []
             )
-            if isinstance(data.get("patient"), dict) and data["patient"].get("patient_id") is None:
-                data["patient"] = {k: v for k, v in data["patient"].items() if k != "patient_id"}
         return data
 
     @model_validator(mode="after")

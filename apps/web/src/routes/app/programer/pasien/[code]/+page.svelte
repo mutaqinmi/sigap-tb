@@ -1,4 +1,9 @@
 <script lang="ts">
+	import BottomBar from '#lib/components/BottomBar.svelte';
+	import Button from '#lib/components/Button.svelte';
+	import Dialog from '#lib/components/Dialog.svelte';
+	import { api } from '#lib/api.ts';
+	import { useWrite } from '#lib/queries/mutations.ts';
 	import { ChevronRight, FileText } from '@lucide/svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -31,7 +36,19 @@
 	let tab = $state(page.url.searchParams.get('tab') === 'obat' ? 'obat' : 'pasien');
 
 	const patient = $derived(data.patient);
-	const fresh = $derived(page.url.searchParams.has('baru'));
+	const indicated = $derived(query.data?.patient.stage === 'terindikasi');
+	const fresh = $derived(!indicated && page.url.searchParams.has('baru'));
+	let confirmingId = $state<string>();
+	const indicate = useWrite(
+		async (id: string) => {
+			await api.post('/patients/' + id + '/indicate', {});
+		},
+		'patients',
+		'dashboard'
+	);
+	function closeConfirmation() {
+		if (!indicate.isPending) confirmingId = undefined;
+	}
 	const items = $derived([
 		{ label: 'ID Pasien', value: `ID ${patient.code}` },
 		{ label: 'NIK', value: patient.nik },
@@ -49,7 +66,9 @@
 		{ label: 'Status Lab', value: patient.hasResult ? 'Hasil sudah keluar' : 'Hasil belum keluar' },
 		{ label: 'Email', value: patient.email ?? '-', wide: true }
 	]);
-	const list = resolve('/app/programer/pasien');
+	const list = $derived(
+		`${resolve('/app/programer/pasien')}${indicated ? '?tab=terindikasi' : ''}`
+	);
 </script>
 
 <svelte:head><title>{fresh ? 'Pasien Baru' : 'Detail Pasien'} · Sigap-TB</title></svelte:head>
@@ -57,13 +76,14 @@
 	<div class="mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col md:max-w-xl lg:max-w-2xl">
 		<PageHeader title={fresh ? 'Pasien Baru' : 'Detail Pasien'} back={list} />
 
-		<div class="mt-4">
-			<Tabs label="Bagian detail pasien" tabs={TABS} bind:value={tab} />
-		</div>
-
+		{#if indicated}
+			<div class="mt-4">
+				<Tabs label="Bagian detail pasien" tabs={TABS} bind:value={tab} />
+			</div>
+		{/if}
 		{#key tab}
 			<div class="panel mt-4 grid gap-4 pb-6">
-				{#if tab === 'pasien'}
+				{#if !indicated || tab === 'pasien'}
 					<PatientData {items} />
 
 					{#if data.examinations.length}
@@ -136,6 +156,58 @@
 				{/if}
 			</div>
 		{/key}
+		{#if !indicated}
+			<BottomBar>
+				<Button
+					onclick={() => {
+						indicate.reset();
+						confirmingId = patient.id;
+					}}
+				>
+					Tandai Terindikasi
+				</Button>
+			</BottomBar>
+			<Dialog
+				open={confirmingId === patient.id}
+				label="Tandai terindikasi?"
+				onclose={closeConfirmation}
+			>
+				<h2 class="text-lg font-bold">Tandai terindikasi?</h2>
+				<p class="mt-1 text-sm text-muted">
+					<strong class="break-words text-ink">{patient.name}</strong> akan dipindahkan ke daftar pasien
+					terindikasi. Tindakan ini tidak bisa dibatalkan.
+				</p>
+				{#if !patient.hasResult}
+					<p class="mt-2 text-sm font-semibold text-amber-700">
+						Hasil lab pasien ini belum keluar.
+					</p>
+				{/if}
+				{#if indicate.isError}<p role="alert" class="mt-2 text-sm text-red-700">
+						Status pasien gagal diperbarui. Silakan coba lagi.
+					</p>{/if}
+				<Button
+					class="mt-5"
+					disabled={indicate.isPending}
+					onclick={() =>
+						indicate.mutate(patient.id, {
+							onSuccess: () => {
+								confirmingId = undefined;
+								tab = 'pasien';
+							}
+						})}
+				>
+					Tandai Terindikasi
+				</Button>
+				<button
+					type="button"
+					disabled={indicate.isPending}
+					onclick={closeConfirmation}
+					class="mt-2 h-11 w-full cursor-pointer text-sm font-semibold text-muted"
+				>
+					Batal
+				</button>
+			</Dialog>
+		{/if}
 	</div>
 {/if}
 

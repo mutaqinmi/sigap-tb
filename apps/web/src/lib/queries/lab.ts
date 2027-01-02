@@ -25,9 +25,28 @@ export function tracking(user: SessionUser, code: string) {
 				readApi(signal, '/api/v1/specimens/{specimen_id}/timeline', '', { specimen_id: item.id }),
 				client.query(labFacilities(user)).catch(() => [])
 			]);
+			const outgoing =
+				item.origin_cluster_id === user.cluster_id && item.examining_cluster_id !== user.cluster_id;
+			const pending =
+				outgoing && item.status === 'dikumpulkan'
+					? (
+							await Promise.all(
+								['diusulkan', 'disetujui'].map((status) =>
+									allPages((q) =>
+										readApi(signal, '/api/v1/sample-batches', q + '&status=' + status)
+									)
+								)
+							)
+						)
+							.flat()
+							.find((batch) => batch.specimen_ids?.includes(item.id))
+					: undefined;
 			const at = (action: string) => events.find((e) => e.action === action)?.created_at;
 			return {
 				item,
+				outgoing,
+				pending,
+				sender: facilities.find((f) => f.id === item.origin_cluster_id)?.name ?? '—',
 				facility: facilities.find((f) => f.id === item.examining_cluster_id)?.name ?? '—',
 				dispatched: at('dispatched'),
 				moments: [
@@ -57,12 +76,14 @@ export function labList(user: SessionUser) {
 	return queryOptions({
 		queryKey: ['specimens', user.id, 'list'],
 		queryFn: async ({ signal, client }) => {
-			const [rows, people, labUnread, reports] = await Promise.all([
+			const [rows, people, labUnread, reports, facilities] = await Promise.all([
 				allPages((q) => readApi(signal, '/api/v1/specimens', q)),
 				client.query(labPatients(user)),
 				hasUnread(signal),
-				allPages((q) => readApi(signal, '/api/v1/reports', q))
+				allPages((q) => readApi(signal, '/api/v1/reports', q)),
+				client.query(labFacilities(user))
 			]);
+			const names = new Map(facilities.map((f) => [f.id, f.name]));
 			const byId = new Map(people.map((p) => [p.id, p]));
 			const published = new Set(
 				reports.filter((r) => r.status === 'final').map((r) => r.specimen_id)
@@ -72,6 +93,9 @@ export function labList(user: SessionUser) {
 				return {
 					id: s.id,
 					code: s.qr_code,
+					outgoing: s.examining_cluster_id !== user.cluster_id,
+					sender: names.get(s.origin_cluster_id ?? '') ?? '—',
+					receiver: names.get(s.examining_cluster_id ?? '') ?? '—',
 					period: periods[s.examination_period ?? ''] ?? ('unknown' as const),
 					patientCode: person?.code ?? s.qr_code,
 					name: person?.name,

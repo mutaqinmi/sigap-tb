@@ -574,6 +574,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/patients/{patient_id}/indicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark Indicated */
+        post: operations["mark_indicated_api_v1_patients__patient_id__indicate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/patients/{patient_id}/screenings": {
         parameters: {
             query?: never;
@@ -2260,8 +2277,11 @@ export interface components {
             name: string;
             /** Phone Number */
             phone_number: string | null;
-            /** Stage */
-            stage: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "terduga" | "terindikasi";
         };
         /** PatientRead */
         PatientRead: {
@@ -2296,6 +2316,11 @@ export interface components {
             national_id: string | null;
             /** Phone Number */
             phone_number: string | null;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "terduga" | "terindikasi";
             /**
              * Updated At
              * Format: date-time
@@ -3112,8 +3137,7 @@ export interface components {
         };
         /** SpecimenRegistrationCreate */
         SpecimenRegistrationCreate: {
-            /** Patient */
-            patient: components["schemas"]["ExistingPatient"] | components["schemas"]["PatientCreate"];
+            patient: components["schemas"]["ExistingPatient"];
             screening?: components["schemas"]["PatientScreeningCreate"] | null;
             /** Screening Id */
             screening_id?: string | null;
@@ -6848,6 +6872,91 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Missing or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Insufficient permissions or disallowed origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Resource unavailable in the current scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Conflicting state, version, quota or duplicate */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Dependent service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    mark_indicated_api_v1_patients__patient_id__indicate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                patient_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PatientRead"];
+                };
             };
             /** @description Missing or expired credentials */
             401: {

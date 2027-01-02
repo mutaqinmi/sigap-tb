@@ -6,10 +6,29 @@
 	import type { PageProps } from './$types';
 
 	import { createQuery } from '@tanstack/svelte-query';
+	import Button from '#lib/components/Button.svelte';
+	import { api } from '#lib/api.ts';
+	import { useWrite } from '#lib/queries/mutations.ts';
 	import { tracking } from '#lib/queries/lab.ts';
 	import QueryState from '#lib/components/QueryState.svelte';
 	let { data, params }: PageProps = $props();
 	const query = createQuery(() => tracking(data.user, params.code));
+	const shipment = useWrite(
+		async (action: 'propose' | 'approve' | 'dispatch') => {
+			const record = query.data;
+			if (!record?.outgoing) throw new Error('Pengiriman tidak tersedia.');
+			if (action === 'propose') {
+				await api.post('/sample-batches/proposals', { specimen_ids: [record.item.id] });
+			} else {
+				if (!record.pending) throw new Error('Pengiriman tidak ditemukan.');
+				const path = '/sample-batches/' + record.pending.id;
+				if (action === 'approve') await api.post(path + '/approval', { approved: true });
+				else await api.post(path + '/dispatch', {});
+			}
+		},
+		'specimens',
+		'dashboard'
+	);
 	const stamp = new Intl.DateTimeFormat('id-ID', {
 		day: 'numeric',
 		month: 'long',
@@ -35,7 +54,7 @@
 	</header>
 
 	{#if query.isError || !query.data}<QueryState {query} />{:else}
-		{@const { item, facility, moments, dispatched } = query.data}
+		{@const { item, facility, sender, moments, dispatched, outgoing, pending } = query.data}
 		{@const steps = [
 			[
 				dispatched ? 'Pot Spesimen Dikirim' : 'Pot Spesimen Dikumpulkan',
@@ -68,6 +87,37 @@
 			</figure>
 		</div>
 
+		<section class="mt-4 space-y-2 rounded-field border border-line p-4 text-sm">
+			<p>Faskes pengirim: <strong>{sender}</strong></p>
+			<p>Faskes penerima/pemeriksa: <strong>{facility}</strong></p>
+			{#if outgoing && item.status === 'dikumpulkan'}
+				{#if shipment.isError}<p role="alert">
+						Pengiriman gagal. Periksa waktu simpan dan muat ulang status.
+					</p>{/if}
+				{#if !pending}
+					<Button disabled={shipment.isPending} onclick={() => shipment.mutate('propose')}>
+						Ajukan pengiriman
+					</Button>
+				{:else if pending.specimen_ids?.length !== 1}
+					<p>Spesimen tergabung dalam pengiriman bersama. Kelola melalui batch terkait.</p>
+				{:else if pending.status === 'diusulkan'}
+					<Button disabled={shipment.isPending} onclick={() => shipment.mutate('approve')}>
+						Setujui pengiriman
+					</Button>
+				{:else}
+					<Button disabled={shipment.isPending} onclick={() => shipment.mutate('dispatch')}>
+						Konfirmasi pengiriman
+					</Button>
+				{/if}
+			{:else if item.examining_cluster_id === data.user.cluster_id && (item.status === 'dalam_perjalanan' || (item.status === 'dikumpulkan' && item.origin_cluster_id === data.user.cluster_id))}
+				<a
+					class="block py-2 font-semibold text-primary"
+					href={resolve('/app/laboran/sampel/[code]/kelayakan', { code: item.qr_code })}
+				>
+					Lanjut ke penerimaan
+				</a>
+			{/if}
+		</section>
 		<section class="mt-4 rounded-field border border-line bg-surface p-1">
 			<h2 class="px-2 py-2 text-sm font-bold">Linimasa Status</h2>
 			<ol class="rounded-field border border-line bg-white p-3">

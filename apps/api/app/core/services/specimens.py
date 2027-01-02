@@ -17,7 +17,6 @@ from core.databases.models import (
 )
 from core.databases.models.patients import RegistrationKey
 from core.databases.schemas import (
-    ExistingPatient,
     SpecimenCreate,
     SpecimenEligibilityCreate,
     SpecimenRegistrationCreate,
@@ -146,7 +145,7 @@ def get_specimen(db, identifier, user, lock=False, *, tracking=False):
     return specimen
 
 
-def register_patient_and_specimens(
+def register_specimens(
     db: Session, payload: SpecimenRegistrationCreate, lab_user: User, key: str
 ):
     cluster = lab_user.cluster_id
@@ -154,16 +153,9 @@ def register_patient_and_specimens(
         raise HTTPException(403, "Facility required")
     db.add(RegistrationKey(user_id=lab_user.id, key=key))
     db.flush()
-    if isinstance(payload.patient, ExistingPatient):
-        patient = db.get(Patient, payload.patient.patient_id)
-        if not patient or patient.deleted_at or patient.cluster_id != cluster:
-            raise HTTPException(404, "Patient not found")
-    else:
-        if payload.patient.cluster_id not in (None, cluster):
-            raise HTTPException(403, "Invalid facility")
-        patient = Patient(**payload.patient.model_dump(exclude={"cluster_id"}), cluster_id=cluster)
-        db.add(patient)
-        db.flush()
+    patient = db.get(Patient, payload.patient.patient_id)
+    if not patient or patient.deleted_at or patient.cluster_id != cluster:
+        raise HTTPException(404, "Patient not found")
     if payload.screening_id:
         screening = db.get(PatientScreening, payload.screening_id)
         if not screening or screening.patient_id != patient.id or not screening.verified_at:

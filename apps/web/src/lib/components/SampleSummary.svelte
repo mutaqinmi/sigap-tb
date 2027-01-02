@@ -27,8 +27,8 @@
 
 		['Tanggal Pengambilan Sampel', date.format(collectedAt)],
 		['Waktu Pengambilan Sampel', time.format(collectedAt).replace(':', ' : ')],
-		['Faskes Asal', record.originFacility],
-		['Faskes Pemeriksa', record.examiningFacility]
+		['Faskes Pengirim', record.originFacility],
+		['Faskes Penerima/Pemeriksa', record.examiningFacility]
 	]);
 </script>
 

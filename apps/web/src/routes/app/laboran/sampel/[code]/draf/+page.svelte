@@ -57,8 +57,8 @@
 			['Kategori Sampel', CATEGORIES.find((c) => c.value === item.category)?.label ?? '—'],
 			['Tanggal Pengambilan Sampel', date.format(collected)],
 			['Waktu Pengambilan Sampel', clock.format(collected).replace(':', ' : ')],
-			['Faskes Asal', record.originFacility],
-			['Faskes Pemeriksa', record.examiningFacility],
+			['Faskes Pengirim', record.originFacility],
+			['Faskes Penerima/Pemeriksa', record.examiningFacility],
 			['Tanggal Pemeriksaan Sampel', date.format(new Date(result.exam_date))],
 			['Waktu Pemeriksaan Sampel', result.exam_time.slice(0, 5).replace(':', ' : ')],
 			[

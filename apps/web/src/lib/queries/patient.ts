@@ -10,9 +10,12 @@ export function patient(user: SessionUser, params: { code: string }) {
 		queryFn: async ({ signal }) => {
 			const patient_id = params.code;
 			const patient = await readApi(signal, '/api/v1/patients/{patient_id}', '', { patient_id });
-			const schedule = await readApi(signal, '/api/v1/schedules/patients/{patient_id}', '', {
-				patient_id
-			});
+			const indicated = patient.stage === 'terindikasi';
+			const schedule = indicated
+				? await readApi(signal, '/api/v1/schedules/patients/{patient_id}', '', {
+						patient_id
+					})
+				: { schedules: [], appointments: [] };
 			const reports: Schema['ReportRead'][] = [];
 			for (;;) {
 				const batch = await readApi(
@@ -26,6 +29,7 @@ export function patient(user: SessionUser, params: { code: string }) {
 			return {
 				patient: {
 					id: patient.id,
+					stage: patient.stage,
 					code: patient.code,
 					name: patient.name,
 					nik: patient.national_id ?? '—',
@@ -35,11 +39,13 @@ export function patient(user: SessionUser, params: { code: string }) {
 					email: patient.email,
 					hasResult: reports.some((r) => r.status === 'final')
 				},
-				examinations: reports.map((r) => ({
-					key: r.id,
-					title: (r.status === 'submitted' ? 'Tinjau · ' : '') + r.method + ' · ' + r.exam_date,
-					available: true
-				})),
+				examinations: reports
+					.filter((r) => indicated || r.status === 'submitted')
+					.map((r) => ({
+						key: r.id,
+						title: (r.status === 'submitted' ? 'Tinjau · ' : '') + r.method + ' · ' + r.exam_date,
+						available: true
+					})),
 				medications: schedule.schedules
 					.filter((s) => s.is_active)
 					.map((s) => ({

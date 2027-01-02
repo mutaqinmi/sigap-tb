@@ -58,10 +58,6 @@
 		.split(' ');
 	const initial = {
 		patientCode: '',
-		name: '',
-		gender: '',
-		birth: '',
-		phone: '',
 		examiner: '',
 		diabetes: '',
 		hiv: '',
@@ -89,8 +85,6 @@
 	let failure = $state('');
 	let prefilled = $state(false);
 	let previous: { payload: string; key: string } | undefined;
-	const newPatient = 'Pasien baru';
-	const creating = $derived($form.patientCode === newPatient);
 	const patient = $derived(people.data?.find((person) => person.code === $form.patientCode));
 	const suggestions = $derived(
 		(people.data ?? [])
@@ -189,19 +183,7 @@
 		if (loading || register.isPending) return;
 		failure = '';
 		$errors = {};
-		if (creating) {
-			if (
-				!$form.name.trim() ||
-				!$form.gender ||
-				!$form.birth ||
-				$form.birth > today ||
-				($form.phone && !/^\+?[0-9]{7,15}$/.test($form.phone))
-			) {
-				show(0);
-				failure = 'Periksa nama, jenis kelamin, tanggal lahir, dan nomor HP pasien baru.';
-				return;
-			}
-		} else if (!patient) {
+		if (!patient) {
 			show(0);
 			$errors.patientCode = ['Pilih pasien yang terdaftar di fasilitas ini.'];
 			return;
@@ -217,11 +199,11 @@
 		}
 		const cluster = data.user.cluster_id;
 		if (!cluster) {
-			failure = 'Fasilitas pemeriksa belum dikonfigurasi.';
+			failure = 'Faskes pengirim belum dikonfigurasi.';
 			return;
 		}
 		if (!examiner) {
-			failure = 'Pilih faskes pemeriksa yang mendukung metode uji.';
+			failure = 'Pilih faskes penerima/pemeriksa yang mendukung metode uji.';
 			return;
 		}
 		const v = $form;
@@ -244,14 +226,7 @@
 			other: v.complaint_other
 		});
 		const body: Schema['SpecimenRegistrationCreate'] = {
-			patient: patient
-				? { patient_id: patient.id }
-				: {
-						name: v.name.trim(),
-						gender: v.gender === 'L' ? 'L' : 'P',
-						date_of_birth: v.birth,
-						phone_number: v.phone || null
-					},
+			patient: { patient_id: patient.id },
 			screening: {
 				...screening,
 				diabetes_mellitus: answer(v.diabetes),
@@ -294,40 +269,24 @@
 
 <svelte:head><title>Sampel baru · Sigap-TB</title></svelte:head>
 
-{#snippet radios(
-	name: 'sex' | (typeof SCREENING_QUESTIONS)[number][0],
-	legend: string,
-	choices: string[]
-)}
+{#snippet radios(name: (typeof SCREENING_QUESTIONS)[number][0], legend: string, choices: string[])}
 	<fieldset>
 		<legend class={caption}>{legend}</legend>
 		<div class="flex flex-wrap gap-x-5">
 			{#each choices as option (option)}
 				<label class="flex min-h-11 items-center gap-2 text-sm">
-					{#if name === 'sex'}
-						<input
-							type="radio"
-							checked={(creating ? $form.gender : patient?.gender) ===
-								(option === 'Laki-laki' ? 'L' : 'P')}
-							disabled={!creating}
-							name="gender"
-							onchange={() => ($form.gender = option === 'Laki-laki' ? 'L' : 'P')}
-							class="size-4 accent-primary"
-						/>
-					{:else}
-						<input
-							type="radio"
-							{name}
-							value={option}
-							bind:group={$form[name]}
-							class="size-4 accent-primary"
-						/>
-					{/if}
+					<input
+						type="radio"
+						{name}
+						value={option}
+						bind:group={$form[name]}
+						class="size-4 accent-primary"
+					/>
 					{option}
 				</label>
 			{/each}
 		</div>
-		{#if name !== 'sex'}<FieldError errors={$errors[name]} />{/if}
+		<FieldError errors={$errors[name]} />
 	</fieldset>
 {/snippet}
 
@@ -394,10 +353,7 @@
 								inputmode="text"
 								maxlength={100}
 								bind:value={$form.patientCode}
-								items={[
-									...suggestions.slice(0, 3),
-									{ value: newPatient, label: newPatient, detail: 'ID dibuat saat pendaftaran' }
-								]}
+								items={suggestions}
 								error={$errors.patientCode}
 								oninput={lookup}
 								onselect={select}
@@ -406,44 +362,39 @@
 									Daftar pasien gagal dimuat.
 								</p>{:else if people.isPending || loading}<p role="status">
 									Memuat data…
-								</p>{:else if !creating && !suggestions.length}<p>
-									Tidak ada pasien yang cocok di fasilitas ini.
+								</p>{:else if !suggestions.length}<p>
+									Pasien tidak ditemukan di fasilitas ini. Jika pasien belum terdaftar, hubungi
+									Programer untuk mendaftarkannya.
 								</p>{/if}
 						</div>
 						<label class={caption}>
 							Nama Pasien
 							<input
-								value={creating ? $form.name : (patient?.name ?? '')}
-								maxlength="150"
-								oninput={(e) => ($form.name = e.currentTarget.value)}
-								readonly={!creating}
-								placeholder={creating ? 'Ketik nama pasien' : 'Terisi otomatis'}
-								class="{creating ? box : locked} mt-1.5"
+								value={patient?.name ?? ''}
+								readonly
+								placeholder="Terisi otomatis"
+								class="{locked} mt-1.5"
 							/>
 						</label>
-						{@render radios('sex', 'Jenis Kelamin', ['Laki-laki', 'Perempuan'])}
+						<label class={caption}>
+							Jenis Kelamin
+							<input
+								value={patient?.gender === 'L'
+									? 'Laki-laki'
+									: patient?.gender === 'P'
+										? 'Perempuan'
+										: '—'}
+								readonly
+								class="{locked} mt-1.5"
+							/>
+						</label>
 						<label class={caption}>
 							Tanggal Lahir
-							<input
-								type={creating ? 'date' : 'text'}
-								value={creating ? $form.birth : birthDate}
-								max={today}
-								oninput={(e) => ($form.birth = e.currentTarget.value)}
-								readonly={!creating}
-								placeholder="Terisi otomatis"
-								class="{creating ? box : locked} mt-1.5"
-							/>
+							<input value={birthDate} readonly class="{locked} mt-1.5" />
 						</label>
 						<label class={caption}>
 							No HP
-							<input
-								type="tel"
-								placeholder="+62"
-								readonly={!creating}
-								value={creating ? $form.phone : (patient?.phone_number ?? '—')}
-								oninput={(e) => ($form.phone = e.currentTarget.value)}
-								class="{creating ? box : locked} mt-1.5"
-							/>
+							<input value={patient?.phone_number ?? '—'} readonly class="{locked} mt-1.5" />
 						</label>
 					</div>
 
@@ -534,11 +485,11 @@
 							{/each}
 						</fieldset>
 						<label class={caption}>
-							Faskes asal
+							Faskes pengirim
 							<input value={data.user.facility_name ?? '—'} readonly class="{locked} mt-1.5" />
 						</label>
 						<div>
-							<span class={caption}>Faskes pemeriksa</span>
+							<span class={caption}>Faskes penerima/pemeriksa</span>
 							<button
 								type="button"
 								class="{box} mt-1.5 text-left"
@@ -547,7 +498,8 @@
 									choosing = true;
 								}}
 							>
-								{examiner?.name ?? 'Pilih faskes pemeriksa'} <span class="float-right">›</span>
+								{examiner?.name ?? 'Pilih faskes penerima/pemeriksa'}
+								<span class="float-right">›</span>
 							</button>
 							{#if facilities.isError}<button
 									type="button"
@@ -600,11 +552,11 @@
 	</form>
 </div>
 
-<Sheet bind:open={choosing} label="Pilih Faskes Pemeriksa">
-	<h2 class="text-lg font-semibold">Pilih Faskes Pemeriksa</h2>
+<Sheet bind:open={choosing} label="Pilih Faskes Penerima/Pemeriksa">
+	<h2 class="text-lg font-semibold">Pilih Faskes Penerima/Pemeriksa</h2>
 	{#each [true, false] as local (local)}
 		<h3 class="mt-4 mb-2 text-sm font-semibold">
-			{local ? 'Sama dengan faskes asal' : 'Faskes lain'}
+			{local ? 'Sama dengan faskes pengirim' : 'Faskes lain'}
 		</h3>
 		{#each compatible.filter((f) => (f.id === data.user.cluster_id) === local) as f (f.id)}
 			<label class="{card} mb-2">

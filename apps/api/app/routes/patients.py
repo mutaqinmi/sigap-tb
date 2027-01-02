@@ -3,12 +3,10 @@ from uuid import UUID, uuid4
 
 from core.databases.engine import get_db
 from core.databases.models import (
-    MycobacteriumTuberculosisIndication,
     Patient,
     PatientCaregiver,
     ReportStatus,
     TestReport,
-    TestResult,
     User,
     UserRole,
 )
@@ -117,17 +115,6 @@ def list_patients(
     patients = db.scalars(stmt.order_by(Patient.name, Patient.id).limit(limit).offset(offset)).all()
     patient_ids = [patient.id for patient in patients]
     if patient_ids:
-        indicated_ids = set(
-            db.scalars(
-                select(TestResult.patient_id)
-                .where(
-                    TestResult.patient_id.in_(patient_ids),
-                    TestResult.mycobacterium_tuberculosis_indication
-                    == MycobacteriumTuberculosisIndication.detected,
-                )
-                .distinct()
-            ).all()
-        )
         patients_with_results = set(
             db.scalars(
                 select(TestReport.patient_id)
@@ -139,7 +126,6 @@ def list_patients(
             ).all()
         )
     else:
-        indicated_ids = set()
         patients_with_results = set()
 
     return [
@@ -152,7 +138,7 @@ def list_patients(
             gender=patient.gender.value if patient.gender else None,
             date_of_birth=patient.date_of_birth,
             phone_number=patient.phone_number,
-            stage="terindikasi" if patient.id in indicated_ids else "terduga",
+            stage=patient.stage,
             has_result=patient.id in patients_with_results,
         )
         for patient in patients
@@ -165,7 +151,7 @@ def create_patient(
     db: Session = Depends(get_db),
     user: User = Depends(current_user),
 ) -> Patient:
-    require_role(user, WRITE_ROLES)
+    require_role(user, {UserRole.tb_programmer})
     if not user.cluster_id or payload.cluster_id not in (None, user.cluster_id):
         raise HTTPException(403, "Invalid patient facility")
     cluster_id = user.cluster_id
@@ -204,6 +190,33 @@ def get_patient(
     if user.role in (UserRole.caregiver, UserRole.lab_technician):
         data.national_id = data.address = data.email = data.user_id = None
     return data
+
+
+@router.post("/{patient_id}/indicate", response_model=PatientRead)
+def mark_indicated(
+    patient_id: UUID,
+    db: Session = Depends(get_db),
+    user: User = Depends(current_user),
+) -> Patient:
+    require_role(user, {UserRole.tb_programmer})
+    if not user.cluster_id:
+        raise HTTPException(403, "Facility required")
+    patient = db.scalar(
+        select(Patient)
+        .where(
+            Patient.id == patient_id,
+            Patient.cluster_id == user.cluster_id,
+            Patient.deleted_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if not patient:
+        raise HTTPException(404, "Patient not found")
+    if patient.stage == "terduga":
+        patient.stage = "terindikasi"
+        audit(db, user, patient, "patient_marked_indicated", stage=patient.stage)
+        db.commit()
+    return patient
 
 
 @router.patch("/{patient_id}", response_model=PatientRead)

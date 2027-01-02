@@ -55,7 +55,7 @@ class Contract(unittest.TestCase):
                 ids.append(operation["operationId"])
                 if path not in ("/api/v1/", "/api/v1/auth/login"):
                     self.assertTrue(operation.get("security"), path)
-        self.assertEqual(len(ids), 98)
+        self.assertEqual(len(ids), 99)
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(list(paths["/api/v1/auth/logout"]), ["post"])
 
@@ -351,10 +351,18 @@ class Workflow(unittest.TestCase):
         self.call(path + "/eligibility", code=404)
         self.as_role("foreign_lab")
         self.call(path + "/receive", {}, 409)
-        batch = self.call("sample-batches/proposals", {"specimen_ids": [specimen["id"]]})
+        payload = {"specimen_ids": [specimen["id"]]}
+        self.call("sample-batches/proposals", payload, 404)
+        self.as_role("laboran")
+        self.assertIn(specimen["id"], [row["specimen"]["id"] for row in self.call("specimens")])
+        batch = self.call("sample-batches/proposals", payload)
+        pending = self.call("sample-batches?status=diusulkan")
+        self.assertEqual(pending[0]["specimen_ids"], payload["specimen_ids"])
         transfer = "sample-batches/" + batch["id"]
         self.call(transfer + "/approval", {"approved": True})
         self.call(transfer + "/dispatch", {})
+        self.call(path + "/receive", {}, 404)
+        self.as_role("foreign_lab")
         self.call(path + "/receive", {})
         check = self.call(path + "/eligibility")
         reviewer = str(self.roles["programer"].id)
@@ -387,6 +395,7 @@ class Workflow(unittest.TestCase):
         self.assertIn("Kuantitas: rendah", draft["ai_draft"])
         url = "reports/" + draft["id"]
         self.as_role("programer")
+        self.assertEqual(self.call("patients")[0]["stage"], "terduga")
         self.call(url, code=404)
         self.as_role("foreign_lab")
         self.call(url + "/submit", {"expected_version": 1})
@@ -405,6 +414,7 @@ class Workflow(unittest.TestCase):
         self.call(
             url + "/approval", dict(expected_version=5, decision="approve", final_content="ok")
         )
+        self.assertEqual(self.call("patients")[0]["stage"], "terduga")
         self.as_role("laboran")
         self.assertIn("report_final", [e["action"] for e in self.call(path + "/timeline")])
 
@@ -1397,11 +1407,18 @@ class Workflow(unittest.TestCase):
             examining_cluster_id=self.facility,
         )
         data = dict(
-            patient=dict(name="new fixture"),
+            patient=dict(patient_id=self.patient),
             screening={},
             specimens=[item, dict(item, collected_date=str(now.date() + timedelta(days=2)))],
         )
         headers = {"Idempotency-Key": "registration"}
+        for patient, status in (
+            (dict(name="new fixture"), 422),
+            (dict(patient_id=self.patient, name="override"), 422),
+            (dict(patient_id=self.foreign_patient), 404),
+        ):
+            payload = dict(data, patient=patient, specimens=[item])
+            self.call("specimens/registration", payload, status, headers=headers)
         self.call("specimens/registration", data, 422, headers=headers)
         self.assertEqual(len(self.call("patients")), 1)
         data["specimens"][1]["collected_date"] = str((now - timedelta(days=1)).date())
@@ -1456,9 +1473,26 @@ class Workflow(unittest.TestCase):
         self.call("medication-adherence/patients/" + self.patient)
         self.call("auth/logout", {}, 403, headers={"origin": "https://untrusted.invalid"})
 
-    def test_patient_registration(self):
+    def test_programer_marks_patient_indicated(self):
+        path = "patients/" + self.patient
+        for role in ("laboran", "dokter", "pasien", "admin"):
+            self.as_role(role)
+            self.call(path + "/indicate", {}, 403)
         self.as_role("programer")
+        self.call("patients/" + self.foreign_patient + "/indicate", {}, 404)
+        self.assertEqual(self.call(path)["stage"], "terduga")
+        for _ in range(2):
+            self.assertEqual(self.call(path + "/indicate", {})["stage"], "terindikasi")
+        self.call(path, {"stage": "terduga"}, 422, "PATCH")
+        self.assertEqual(self.call(path)["stage"], "terindikasi")
+        self.assertEqual(self.call("patients")[0]["stage"], "terindikasi")
+
+    def test_patient_registration(self):
         data = dict(name="Fixture 2", gender="L", national_id="0" * 16)
+        for role in ("laboran", "dokter", "pasien", "admin"):
+            self.as_role(role)
+            self.call("patients", data, 403)
+        self.as_role("programer")
         patient = self.call("patients", data, 201)
         self.call("patients", data, 409)
         self.assertNotIn("national_id", self.call("patients?search=Fixture%202")[0])

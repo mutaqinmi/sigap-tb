@@ -132,7 +132,7 @@
 		{#if receiving}
 			{#if form}<p role="alert">{form.message}</p>{/if}
 			{#if record.item.status === 'dikumpulkan' && record.item.origin_cluster_id !== data.user.cluster_id}
-				<p class="mt-3 text-sm">Menunggu pengiriman dari faskes asal.</p>
+				<p class="mt-3 text-sm">Menunggu pengiriman dari faskes pengirim.</p>
 			{:else}
 				<Button class="mt-5" disabled={pending} onclick={() => write.mutate('receive')}>
 					Konfirmasi penerimaan spesimen

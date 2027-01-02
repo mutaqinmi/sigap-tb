@@ -128,13 +128,21 @@ def list_sample_batches(
         )
     batches = db.scalars(
         stmt.order_by(SampleBatch.created_at.desc(), SampleBatch.id).limit(limit).offset(offset)
-    )
+    ).all()
+    contents = {batch.id: [] for batch in batches}
+    for batch_id, specimen_id in db.execute(
+        select(SampleBatchItem.batch_id, SampleBatchItem.specimen_id)
+        .where(SampleBatchItem.batch_id.in_(contents))
+        .order_by(SampleBatchItem.position)
+    ):
+        contents[batch_id].append(specimen_id)
     return [
         {
             "id": str(batch.id),
             "version": batch.version,
             "expires_at": batch.expires_at,
             "status": batch.status.value,
+            "specimen_ids": contents[batch.id],
             "proposed_at": batch.proposed_at.isoformat(),
             "approved_at": batch.approved_at.isoformat() if batch.approved_at else None,
             "dispatched_at": batch.dispatched_at.isoformat() if batch.dispatched_at else None,

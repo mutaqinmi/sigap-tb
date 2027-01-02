@@ -50,7 +50,11 @@
 						href={resolve('/app/laboran/sampel/[code]/status', { code: page.params.code! })}
 						class="mt-2 flex h-11 items-center justify-center text-sm font-semibold text-primary"
 					>
-						Lihat Linimasa Status
+						{item.origin_cluster_id !== item.examining_cluster_id &&
+						item.origin_cluster_id === route.user.cluster_id &&
+						item.status === 'dikumpulkan'
+							? 'Kelola Pengiriman'
+							: 'Lihat Linimasa Status'}
 					</a>
 				</div>
 			</div>

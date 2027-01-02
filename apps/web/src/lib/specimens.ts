@@ -24,6 +24,9 @@ export type Specimen = {
 	category: SpecimenCategory | 'unknown';
 	status: SpecimenStatus;
 	published?: boolean;
+	outgoing?: boolean;
+	sender?: string;
+	receiver?: string;
 };
 
 // Same values as the backend storage_method
@@ -98,8 +101,8 @@ export const CATEGORIES: { value: SpecimenCategory; label: string }[] = [
 const waiting = { label: 'Menunggu Pemeriksaan', color: 'text-amber-700' };
 
 const STATUS: Record<SpecimenStatus, { label: string; color: string }> = {
-	dikumpulkan: waiting,
-	dalam_perjalanan: waiting,
+	dikumpulkan: { label: 'Dikumpulkan', color: 'text-amber-700' },
+	dalam_perjalanan: { label: 'Dalam perjalanan', color: 'text-primary' },
 	diterima: waiting,
 	layak: waiting,
 	tidak_layak: { label: 'Tidak Layak', color: 'text-red-700' },

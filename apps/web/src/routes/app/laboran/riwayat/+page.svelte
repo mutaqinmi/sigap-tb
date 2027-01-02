@@ -43,9 +43,11 @@
 
 	const hrefOf = (item: LabItem) =>
 		resolve(
-			needsCheck(item.status)
-				? '/app/laboran/sampel/[code]/kelayakan'
-				: '/app/laboran/sampel/[code]',
+			item.outgoing
+				? '/app/laboran/sampel/[code]/status'
+				: needsCheck(item.status)
+					? '/app/laboran/sampel/[code]/kelayakan'
+					: '/app/laboran/sampel/[code]',
 			{ code: item.code }
 		);
 

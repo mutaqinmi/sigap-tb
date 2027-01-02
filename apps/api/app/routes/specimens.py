@@ -37,7 +37,7 @@ from core.services.specimens import (
     get_specimen,
     get_specimen_eligibility,
     record_specimen_eligibility,
-    register_patient_and_specimens,
+    register_specimens,
 )
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel
@@ -69,7 +69,7 @@ def register_patient_specimens_route(
     db: Session = Depends(get_db),
     user: User = Depends(current_lab_technician),
 ) -> dict:
-    return register_patient_and_specimens(db, payload, user, key)
+    return register_specimens(db, payload, user, key)
 
 
 @router.get("", response_model=list[SpecimenEligibilityRead])
@@ -85,7 +85,9 @@ def list_specimens_for_lab(
     if user.cluster_id is None:
         raise HTTPException(status_code=403, detail="Laboran facility is not configured")
     stmt = select(Specimen).where(
-        Specimen.examining_cluster_id == user.cluster_id, Specimen.deleted_at.is_(None)
+        (Specimen.examining_cluster_id == user.cluster_id)
+        | (Specimen.origin_cluster_id == user.cluster_id),
+        Specimen.deleted_at.is_(None),
     )
     if collected_date:
         start = datetime.combine(collected_date, time.min, WIB)
@@ -98,6 +100,8 @@ def list_specimens_for_lab(
         stmt = stmt.where(Specimen.qr_code.icontains(search, autoescape=True))
     return [
         assessment(db, row)
+        if row.examining_cluster_id == user.cluster_id
+        else get_specimen_eligibility(row)
         for row in db.scalars(
             stmt.order_by(Specimen.storage_deadline_at, Specimen.id).limit(limit).offset(offset)
         )

@@ -186,12 +186,13 @@ def propose_batch(
         .order_by(Specimen.id)
         .with_for_update()
     ).all()
+    destination = None
     for position, specimen_id in enumerate(specimen_ids, 1):
         specimen = db.get(Specimen, specimen_id, with_for_update=True)
         if (
             specimen is None
             or specimen.deleted_at is not None
-            or specimen.examining_cluster_id != cluster_id
+            or specimen.origin_cluster_id != cluster_id
         ):
             raise HTTPException(status_code=404, detail=f"Specimen {specimen_id} not found")
         if (
@@ -208,6 +209,11 @@ def propose_batch(
             )
         ):
             raise HTTPException(409, "Specimen unavailable")
+        if not specimen.examining_cluster_id or (
+            destination and destination != specimen.examining_cluster_id
+        ):
+            raise HTTPException(409, "Batch must have one receiving facility")
+        destination = specimen.examining_cluster_id
         if batch.expires_at is None or specimen.storage_deadline_at < batch.expires_at:
             batch.expires_at = specimen.storage_deadline_at
         db.add(
@@ -262,7 +268,9 @@ def batch_members(db, batch):
     ).all()
     if not members or any(
         s.deleted_at
-        or s.examining_cluster_id != batch.cluster_id
+        or s.origin_cluster_id != batch.cluster_id
+        or not s.examining_cluster_id
+        or s.examining_cluster_id != members[0].examining_cluster_id
         or s.status != SpecimenStatus.collected
         or not s.storage_deadline_at
         or s.storage_deadline_at <= datetime.now(timezone.utc)

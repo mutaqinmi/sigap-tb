@@ -15,9 +15,11 @@
 	);
 	const href = $derived(
 		resolve(
-			needsCheck(specimen.status)
-				? '/app/laboran/sampel/[code]/kelayakan'
-				: '/app/laboran/sampel/[code]',
+			specimen.outgoing
+				? '/app/laboran/sampel/[code]/status'
+				: needsCheck(specimen.status)
+					? '/app/laboran/sampel/[code]/kelayakan'
+					: '/app/laboran/sampel/[code]',
 			{ code: specimen.code }
 		)
 	);
@@ -33,6 +35,10 @@
 	</span>
 	<span class="min-w-0 flex-1">
 		<span class="block font-semibold">{grouped ? category : specimen.code}</span>
+		{#if specimen.receiver}
+			<span class="block text-xs text-muted">Faskes pengirim: {specimen.sender}</span>
+			<span class="block text-xs text-muted">Faskes penerima/pemeriksa: {specimen.receiver}</span>
+		{/if}
 		<span class="sr-only">
 			{category} · {specimen.patientCode}
 		</span>

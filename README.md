@@ -218,7 +218,7 @@ Akun berikut dibuat oleh [skrip seeder](apps/api/scripts/seeder.py) untuk demons
 | Laboran | `laboran` | `laboran#123` |
 | Pasien | `pasien` | `pasien#123` |
 
-**Batas akses antarfasilitas** — Seeder menempatkan Programer TB di Puskesmas Mentari, sedangkan Laboran dan rekam pasien contoh berada di Puskesmas Harapan. Akibatnya, akun `programer` tidak dapat melihat keluhan akun `pasien` tersebut. Untuk menguji alur keluhan dari awal hingga akhir, gunakan Programer TB dan rekam pasien yang terhubung ke fasilitas yang sama.
+**Fasilitas demo** — Akun Programer TB, Laboran, Pasien, dan rekam pasien contoh berada di Puskesmas Harapan. Puskesmas Mentari tersedia sebagai tujuan pengiriman spesimen.
 
 Akun demo hanya untuk lingkungan pengembangan atau demonstrasi. Jangan gunakan kredensial ini pada deployment produksi.
 

@@ -36,21 +36,21 @@ def seed() -> dict:
                 db.flush()
             facilities.append(cluster)
 
-        harapan, mentari = facilities
+        harapan = facilities[0]
 
         accounts = (
-            ("programer", "programer#123", "Programer Demo", UserRole.tb_programmer, mentari),
-            ("laboran", "laboran#123", "Laboran Demo", UserRole.lab_technician, harapan),
-            ("pasien", "pasien#123", "Pasien Demo", UserRole.patient, None),
+            ("programer", "programer#123", "Programer Demo", UserRole.tb_programmer),
+            ("laboran", "laboran#123", "Laboran Demo", UserRole.lab_technician),
+            ("pasien", "pasien#123", "Pasien Demo", UserRole.patient),
         )
 
         seeded_users = {}
-        for username, password, full_name, role, cluster in accounts:
+        for username, password, full_name, role in accounts:
             user = db.scalars(select(User).where(User.username == username)).first()
             if user is None:
                 user = User(
                     id=uuid4(),
-                    cluster_id=cluster.id if cluster else None,
+                    cluster_id=harapan.id,
                     role=role,
                     username=username,
                     full_name=full_name,
@@ -62,7 +62,7 @@ def seed() -> dict:
             elif user.role != role:
                 raise ValueError(f"{username} is already used by a different role")
             else:
-                user.cluster_id = cluster.id if cluster else None
+                user.cluster_id = harapan.id
                 user.full_name = full_name
                 user.hashed_password = hasher.hash(password)
                 user.is_active = True
@@ -97,7 +97,7 @@ def seed() -> dict:
                     "password": password,
                     "role": role.value,
                 }
-                for username, password, _, role, _ in accounts
+                for username, password, _, role in accounts
             ],
             "patient_id": str(patient.id),
         }

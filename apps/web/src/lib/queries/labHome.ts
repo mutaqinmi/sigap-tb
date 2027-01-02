@@ -9,7 +9,10 @@ export function labHome(user: SessionUser) {
 			const { specimens, labUnread } = await client.query({ ...labList(user), staleTime: 0 });
 			const day = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Jakarta' });
 			const scans = specimens
-				.filter((s) => s.receivedAt && day.format(new Date(s.receivedAt)) === todayJakarta())
+				.filter(
+					(s) =>
+						!s.outgoing && s.receivedAt && day.format(new Date(s.receivedAt)) === todayJakarta()
+				)
 				.sort((a, b) => Date.parse(b.receivedAt!) - Date.parse(a.receivedAt!));
 			return {
 				scans,

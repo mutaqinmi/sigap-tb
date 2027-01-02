@@ -3,6 +3,7 @@ from uuid import UUID
 
 from sqlalchemy import (
     JSON,
+    CheckConstraint,
     Date,
     DateTime,
     ForeignKey,
@@ -26,8 +27,10 @@ class Patient(Base):
         String(36), unique=True, server_default=text("gen_random_uuid()::text")
     )
     clinical_status: Mapped[str | None]
+    stage: Mapped[str] = mapped_column(server_default="terduga")
 
     __table_args__ = (
+        CheckConstraint("stage IN ('terduga', 'terindikasi')", name="ck_patients_stage"),
         Index("ix_patients_cluster_id", "cluster_id"),
         Index("ix_patients_name", "name"),
     )
