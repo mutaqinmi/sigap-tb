@@ -32,7 +32,7 @@ def save_screening(db, patient, user, data, verified=False, source=None, notes=N
         reported_by_user_id=(source.reported_by_user_id or source.checked_by_id)
         if source
         else user.id,
-        reported_role=source.reported_role if source else user.role.value,
+        reported_role=source.reported_role if source else user.reporting_role,
         reported_at=(source.reported_at or source.checked_at) if source else now,
         source_id=source.id if source else None,
         correction_notes=notes,

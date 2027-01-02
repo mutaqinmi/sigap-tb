@@ -83,6 +83,8 @@ def get_my_reminders(
                     )
                     else "belum_dikonfirmasi"
                 ),
+                "confirmed_role": confirmation.confirmed_role if confirmation else None,
+                "confirmed_at": confirmation.confirmed_at if confirmation else None,
             }
             for schedule in schedules
             if (schedule.end_date is None or next_dates[schedule.id] <= schedule.end_date)

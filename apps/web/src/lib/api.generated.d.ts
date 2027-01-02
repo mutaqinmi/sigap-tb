@@ -106,6 +106,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/confirm-user": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm User */
+        post: operations["confirm_user_api_v1_auth_confirm_user_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -1802,6 +1819,8 @@ export interface components {
             read_by_doctor_at: string | null;
             /** Reported By Id */
             reported_by_id?: string | null;
+            /** Reported Role */
+            reported_role?: string | null;
             /** Review Status */
             review_status: string;
             /** Safety Message */
@@ -1852,6 +1871,8 @@ export interface components {
             confirmed_at: string;
             /** Confirmed By Id */
             confirmed_by_id: string | null;
+            /** Confirmed Role */
+            confirmed_role?: string | null;
             /**
              * Id
              * Format: uuid
@@ -2550,6 +2571,10 @@ export interface components {
         };
         /** Reminder */
         Reminder: {
+            /** Confirmed At */
+            confirmed_at?: string | null;
+            /** Confirmed Role */
+            confirmed_role?: string | null;
             /** Dose */
             dose: string | null;
             /**
@@ -2928,6 +2953,11 @@ export interface components {
          * @enum {string}
          */
         ScreeningAnswer: "ya" | "tidak" | "tidak_diketahui";
+        /** SessionChoice */
+        SessionChoice: {
+            /** Is Companion */
+            is_companion: boolean;
+        };
         /** SessionCreate */
         SessionCreate: {
             /**
@@ -3451,6 +3481,8 @@ export interface components {
             id: string;
             /** Is Active */
             is_active: boolean;
+            /** Is Companion */
+            is_companion?: boolean | null;
             /** Last Login At */
             last_login_at: string | null;
             /** Must Change Password */
@@ -3488,6 +3520,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Is Companion */
+            is_companion?: boolean | null;
             /** Last Login At */
             last_login_at: string | null;
             /** Must Change Password */
@@ -4025,6 +4059,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ComplaintHistory"];
+                };
+            };
+            /** @description Missing or expired credentials */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Insufficient permissions or disallowed origin */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Resource unavailable in the current scope */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Conflicting state, version, quota or duplicate */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+            /** @description Dependent service unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorDetail"];
+                };
+            };
+        };
+    };
+    confirm_user_api_v1_auth_confirm_user_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionChoice"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
                 };
             };
             /** @description Missing or expired credentials */

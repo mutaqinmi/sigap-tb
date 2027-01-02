@@ -18,9 +18,10 @@
 		patientId: string;
 		saved: HealthData | null;
 		byCompanion: boolean;
+		companion: boolean;
 	};
 
-	let { patientId, saved, byCompanion }: Props = $props();
+	let { patientId, saved, byCompanion, companion }: Props = $props();
 
 	import { zod4Client } from 'sveltekit-superforms/adapters';
 	import { useScreening } from '#lib/queries/screening.ts';
@@ -51,7 +52,7 @@
 </script>
 
 <form method="POST" use:enhance>
-	<Panel title="Isi Sesuai Pengalaman Anda">
+	<Panel title={companion ? 'Isi Sesuai Pengalaman Pasien' : 'Isi Sesuai Pengalaman Anda'}>
 		<RadioList
 			name="history"
 			legend="Pernah minum obat TBC sebelumnya?"

@@ -70,6 +70,11 @@
 										<span class="block truncate text-xs text-muted" title={item.name}>
 											{item.name}
 										</span>
+										{#if item.byCompanion}<span
+												class="inline-block rounded-full bg-primary-soft px-2 py-0.5 text-xs text-primary"
+											>
+												Pendamping
+											</span>{/if}
 									</span>
 									<span class="shrink-0 text-right">
 										<span class={['rounded-full px-2 py-0.5 text-xs font-semibold', status.tone]}>

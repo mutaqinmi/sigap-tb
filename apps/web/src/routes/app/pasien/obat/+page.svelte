@@ -21,7 +21,7 @@
 		<PageTitle title="Daftar Obat dan Jadwal Minum" />
 
 		<div class="rise">
-			<Panel title="Jadwal Minum Obat">
+			<Panel title={route.user.is_companion ? 'Jadwal Minum Obat Pasien' : 'Jadwal Minum Obat'}>
 				{#each data.medications as item (item.id)}
 					<MedicationCard {...item} />
 				{:else}<p class="p-2 text-sm text-muted">Tidak ada jadwal obat hari ini.</p>{/each}

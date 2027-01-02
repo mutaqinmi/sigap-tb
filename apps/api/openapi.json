@@ -1073,6 +1073,17 @@
             ],
             "title": "Reported By Id"
           },
+          "reported_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported Role"
+          },
           "review_status": {
             "title": "Review Status",
             "type": "string"
@@ -1234,6 +1245,17 @@
               }
             ],
             "title": "Confirmed By Id"
+          },
+          "confirmed_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Role"
           },
           "id": {
             "format": "uuid",
@@ -3312,6 +3334,29 @@
       },
       "Reminder": {
         "properties": {
+          "confirmed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed At"
+          },
+          "confirmed_role": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confirmed Role"
+          },
           "dose": {
             "anyOf": [
               {
@@ -4484,6 +4529,19 @@
         ],
         "title": "ScreeningAnswer",
         "type": "string"
+      },
+      "SessionChoice": {
+        "properties": {
+          "is_companion": {
+            "title": "Is Companion",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_companion"
+        ],
+        "title": "SessionChoice",
+        "type": "object"
       },
       "SessionCreate": {
         "additionalProperties": false,
@@ -5951,6 +6009,17 @@
             "title": "Is Active",
             "type": "boolean"
           },
+          "is_companion": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Companion"
+          },
           "last_login_at": {
             "anyOf": [
               {
@@ -6076,6 +6145,17 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "is_companion": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Companion"
           },
           "last_login_at": {
             "anyOf": [
@@ -6979,6 +7059,112 @@
         "summary": "Close Complaint Chat",
         "tags": [
           "agent"
+        ]
+      }
+    },
+    "/api/v1/auth/confirm-user": {
+      "post": {
+        "operationId": "confirm_user_api_v1_auth_confirm_user_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Message"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Missing or expired credentials"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Insufficient permissions or disallowed origin"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Resource unavailable in the current scope"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Conflicting state, version, quota or duplicate"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Too many requests"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorDetail"
+                }
+              }
+            },
+            "description": "Dependent service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Confirm User",
+        "tags": [
+          "auth"
         ]
       }
     },

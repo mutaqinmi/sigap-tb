@@ -167,7 +167,9 @@ Frontend pengembangan akan tersedia di <http://localhost:5173>.
 
 **Contoh alur keluhan di aplikasi web**
 
-Pasien membuka **Asisten Keluhan** dan menjawab pertanyaan klarifikasi. Setelah laporan terkirim, Programer TB di fasilitas pasien membuka **Keluhan** untuk meninjau ringkasan, pesan asli, dan rujukan yang tersedia. Saat Programer TB menyetujui waktu kunjungan, sistem membuat janji dan mengirim notifikasi dalam aplikasi ke akun pasien yang terhubung.
+Setiap kali masuk dengan akun pasien, pilih **Saya Pasien** atau **Saya Pendamping** di `/auth/konfirmasi-pengguna`. Pilihan berlaku selama sesi tersebut. Untuk berganti pengguna, keluar lalu masuk kembali. Mode pendamping menampilkan label **Pendamping** dan mencatat siapa yang mengisi skrining, melaporkan keluhan, atau mengonfirmasi obat berdasarkan pilihan saat masuk.
+
+Pasien atau pendamping membuka **Asisten Keluhan** dan menjawab pertanyaan klarifikasi. Setelah laporan terkirim, Programer TB di fasilitas pasien membuka **Keluhan** untuk meninjau ringkasan, pesan asli, dan rujukan yang tersedia. Saat Programer TB menyetujui waktu kunjungan, sistem membuat janji dan mengirim notifikasi dalam aplikasi ke akun pasien yang terhubung.
 
 Tombol **Keluhan baru** membuka percakapan kosong. Setelah asisten bertanya “Ada keluhan lain?”, pasien juga dapat menjawab “Tidak” atau “Sudah” untuk menutup percakapan. Laporan yang sudah dikirim tetap tersedia bagi Programer TB.
 

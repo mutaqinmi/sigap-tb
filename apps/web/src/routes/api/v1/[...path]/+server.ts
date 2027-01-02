@@ -58,6 +58,7 @@ const routes: Record<string, string[]> = {
 		'reports/:id/approval',
 		'clinic-sessions',
 		'auth/logout',
+		'auth/confirm-user',
 		'patients',
 		'screenings',
 		'complaints/:id/triage',

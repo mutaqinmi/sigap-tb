@@ -128,6 +128,7 @@ def get_patient_adherence(
                 "confirmation_date": confirmation.confirmation_date.isoformat(),
                 "status": confirmation.status.value,
                 "confirmed_by_id": confirmation.confirmed_by_id,
+                "confirmed_role": confirmation.confirmed_role,
                 "confirmed_at": confirmation.confirmed_at.isoformat(),
                 "notes": confirmation.notes,
             }
@@ -187,6 +188,7 @@ def confirm_medication_intake(
 
     confirmation = MedicationIntakeConfirmation(
         confirmed_by_id=user.id,
+        confirmed_role=user.reporting_role,
         schedule_id=schedule.id,
         confirmation_date=payload.confirmation_date,
         status=payload.status,
@@ -202,6 +204,7 @@ def confirm_medication_intake(
         "status": confirmation.status.value,
         "confirmed_by_id": confirmation.confirmed_by_id,
         "confirmed_at": confirmation.confirmed_at.isoformat(),
+        "confirmed_role": confirmation.confirmed_role,
         "notes": confirmation.notes,
     }
 

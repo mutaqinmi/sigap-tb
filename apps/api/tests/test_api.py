@@ -55,7 +55,7 @@ class Contract(unittest.TestCase):
                 ids.append(operation["operationId"])
                 if path not in ("/api/v1/", "/api/v1/auth/login"):
                     self.assertTrue(operation.get("security"), path)
-        self.assertEqual(len(ids), 99)
+        self.assertEqual(len(ids), 100)
         self.assertEqual(len(ids), len(set(ids)))
         self.assertEqual(list(paths["/api/v1/auth/logout"]), ["post"])
 
@@ -166,9 +166,11 @@ class Workflow(unittest.TestCase):
             self.patient = str(patient.id)
         self.as_role("pasien")
 
-    def as_role(self, role):
+    def as_role(self, role, *, companion=False):
         self.client.cookies.clear()
-        self.client.cookies.set("access_token", create_access_token(self.roles[role]))
+        self.client.cookies.set(
+            "access_token", create_access_token(self.roles[role], is_companion=companion)
+        )
 
     def call(self, path, data=None, code=200, method=None, **kw):
         response = self.client.request(
@@ -185,7 +187,11 @@ class Workflow(unittest.TestCase):
         self.call(
             "auth/login", dict(username=self.roles["pasien"].username, password="fixture-password")
         )
-        self.assertEqual(self.call("auth/me")["user"]["patient_ids"], [self.patient])
+        self.assertIsNone(self.call("auth/me")["user"]["is_companion"])
+        self.call("auth/confirm-user", {"is_companion": False})
+        user = self.call("auth/me")["user"]
+        self.assertIs(user["is_companion"], False)
+        self.assertEqual(user["patient_ids"], [self.patient])
         self.call(
             "auth/password",
             dict(current_password="fixture-password", new_password="replacement-123"),
@@ -198,6 +204,50 @@ class Workflow(unittest.TestCase):
         )
         self.call("auth/logout", {})
         self.call("auth/me", code=401)
+
+    def test_companion_session(self):
+        self.client.cookies.clear()
+        credentials = dict(username=self.roles["pasien"].username, password="fixture-password")
+        self.call("auth/login", credentials)
+        self.call("reminders/me", code=403)
+        self.call("auth/confirm-user", {"is_companion": "false"}, 422)
+        self.call("auth/confirm-user", {"is_companion": True})
+        user = self.call("auth/me")["user"]
+        self.assertTrue(user["is_companion"])
+        self.assertEqual(user["role"], "pasien")
+        self.call("auth/confirm-user", {"is_companion": False}, 409)
+        self.call(
+            "auth/password",
+            dict(current_password="fixture-password", new_password="replacement-123"),
+            403,
+            "PATCH",
+        )
+        screening = self.call("screenings?patient_id=" + self.patient, {}, 201)
+        self.assertEqual(screening["reported_role"], "pendamping")
+        thread = self.call("agent/threads", dict(purpose="complaint", patient_id=self.patient), 201)
+        from unittest.mock import patch
+        from core.agent.intake import Response
+
+        chat = dict(thread_id=thread["id"], message="Fixture", conversational=True)
+        with (
+            patch.dict(os.environ, CLINICAL_REASONING="1"),
+            patch("core.agent.intake.generate_turn") as model,
+        ):
+            model.return_value = Response(intent="submit", reply="", summary="Fixture", quotes=[])
+            reply = self.call("agent/chat", chat, headers={"Idempotency-Key": "shared"})
+            self.assertEqual(model.call_args.args[0]["reporter"], "pendamping")
+        history = "agent/complaint-history?patient_id=" + self.patient
+        self.assertEqual(len(self.call(history)["turns"]), 1)
+        self.call("auth/logout", {})
+        self.call("auth/login", credentials)
+        self.assertIsNone(self.call("auth/me")["user"]["is_companion"])
+        self.call("auth/confirm-user", {"is_companion": False})
+        self.assertEqual(self.call(history)["turns"], [])
+        self.call("agent/chat", chat, 404, headers={"Idempotency-Key": "other"})
+        self.as_role("programer")
+        self.call("auth/confirm-user", {"is_companion": True}, 403)
+        report = self.call("complaints/" + reply["complaint_id"])
+        self.assertEqual(report["reported_role"], "pendamping")
 
     def test_lab(self):
         s = self.call("screenings?patient_id=" + self.patient, {"smoking": "tidak"}, 201)
@@ -684,7 +734,14 @@ class Workflow(unittest.TestCase):
             r for r in rows if r["start_date"] == str(today) and r["intake_time"] == "00:00:00"
         )
         payload = dict(schedule_id=dose["id"], confirmation_date=str(today), status="diminum")
-        self.call("medication-adherence/confirmations", payload)
+        self.as_role("pasien", companion=True)
+        confirmation = self.call("medication-adherence/confirmations", payload)
+        self.assertEqual(confirmation["confirmed_role"], "pendamping")
+        self.as_role("pasien")
+        reminders = self.call("reminders/me")["reminders"]
+        reminder = next(r for r in reminders if r["schedule_id"] == dose["id"])
+        self.assertEqual(reminder["confirmed_role"], "pendamping")
+        self.assertTrue(reminder["confirmed_at"])
         self.call("medication-adherence/confirmations", payload, 409)
         self.as_role("dokter")
         path = "prescriptions/" + rx["id"]

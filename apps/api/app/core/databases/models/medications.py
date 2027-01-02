@@ -72,6 +72,7 @@ class MedicationSchedule(Base):
 
 class MedicationIntakeConfirmation(Base):
     __tablename__ = "medication_intake_confirmations"
+    confirmed_role: Mapped[str | None]
     confirmed_by_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", name="fk_confirmation_user")
     )

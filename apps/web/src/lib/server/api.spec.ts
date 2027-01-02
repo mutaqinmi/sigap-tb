@@ -19,12 +19,14 @@ it('isolates concurrent Axios sessions and omits the old token on login', async 
 	const responses = await Promise.all([
 		requestApi(cookies('one'), '/auth/me'),
 		requestApi(cookies('two'), '/auth/me'),
-		requestApi(cookies('old'), '/auth/login', 'POST', {})
+		requestApi(cookies('old'), '/auth/login', 'POST', {}),
+		requestApi(cookies('pending'), '/auth/confirm-user', 'POST', { is_companion: true })
 	]);
 	expect(request.mock.calls.map(([opts]) => opts.headers?.cookie as unknown)).toEqual([
 		'access_token=one',
 		'access_token=two',
-		undefined
+		undefined,
+		'access_token=pending'
 	]);
 	expect(request.mock.calls[0][0]).toMatchObject({
 		url: 'http://api:8000/api/v1/auth/me',
@@ -33,6 +35,7 @@ it('isolates concurrent Axios sessions and omits the old token on login', async 
 	expect(responses.map((r) => r.headers.get('set-cookie'))).toEqual([
 		null,
 		null,
+		'access_token=new; HttpOnly',
 		'access_token=new; HttpOnly'
 	]);
 });

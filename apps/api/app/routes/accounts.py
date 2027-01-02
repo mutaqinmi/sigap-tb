@@ -44,6 +44,12 @@ class UserDetail(UserResponse):
 
 @router.patch("/auth/password", status_code=204)
 def change_password(payload: PasswordChange, db: DB, user: Annotated[User, Depends(session_user)]):
+    if (
+        user.role == UserRole.patient
+        and not user.must_change_password
+        and user.is_companion is not False
+    ):
+        raise HTTPException(403, "Patient confirmation required")
     throttle(f"password:{user.id}")
     db.refresh(user, with_for_update=True)
     if not hasher.verify(payload.current_password, user.hashed_password):

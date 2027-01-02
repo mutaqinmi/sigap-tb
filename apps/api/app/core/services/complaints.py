@@ -18,6 +18,7 @@ def record_complaint(db, user, patient, content, key, thread_id=None, *, assessm
     row = Complaint(
         patient_id=patient.id,
         reported_by_id=user.id,
+        reported_role=user.reporting_role,
         source="chat" if thread_id else "manual",
         thread_id=thread_id,
         content=content,

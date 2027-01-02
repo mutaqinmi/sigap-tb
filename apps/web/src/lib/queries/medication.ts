@@ -10,6 +10,13 @@ export async function medications(signal: AbortSignal) {
 			name: [r.medication_name, r.dose].filter(Boolean).join(' · '),
 			time: r.intake_time.slice(0, 5) + ' WIB',
 			status: r.status,
-			companionTime: null
+			companionTime:
+				r.confirmed_role === 'pendamping' && r.confirmed_at
+					? new Date(r.confirmed_at).toLocaleTimeString('id-ID', {
+							hour: '2-digit',
+							minute: '2-digit',
+							timeZone: 'Asia/Jakarta'
+						}) + ' WIB'
+					: null
 		}));
 }

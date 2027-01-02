@@ -67,6 +67,7 @@ class ComplaintDecision(BaseModel):
 
 
 class ComplaintRead(BaseModel):
+    reported_role: str | None = None
     patient_code: str | None = None
     next_action: Literal["periksa", "darurat"] | None = None
     intake: IntakeSummary | None = None
@@ -120,6 +121,7 @@ class ChangeRequest(BaseModel):
 
 
 class Confirmation(BaseModel):
+    confirmed_role: str | None = None
     id: UUID
     schedule_id: UUID
     confirmation_date: date
@@ -155,6 +157,8 @@ class Adherence(BaseModel):
 
 
 class Reminder(BaseModel):
+    confirmed_role: str | None = None
+    confirmed_at: datetime | None = None
     patient_id: UUID
     patient_name: str
     schedule_id: UUID

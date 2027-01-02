@@ -14,7 +14,8 @@ from core.services.events import audit
 
 def scope(owner, patient):
     return (
-        AgentThread.owner_id == owner,
+        AgentThread.owner_id == owner.id,
+        AgentThread.is_companion == bool(owner.is_companion),
         AgentThread.patient_id == patient,
         AgentThread.purpose == "complaint",
         AgentThread.simulation.is_(False),
@@ -51,6 +52,7 @@ def rotate(db, thread):
     db.flush()
     new = AgentThread(
         owner_id=thread.owner_id,
+        is_companion=thread.is_companion,
         patient_id=thread.patient_id,
         purpose="complaint",
         simulation=False,
@@ -111,13 +113,13 @@ def answered_no(db, thread, message):
 
 
 def converse(db, user, patient, thread, message, key):
-    active = active_thread(db, user.id, patient.id)
+    active = active_thread(db, user, patient.id)
     if thread.chat_state == "closed" or (active and active.id != thread.id):
         raise HTTPException(409, "Conversation changed. Reload the conversation.")
     duplicate = db.scalar(
         select(AgentMessage.id)
         .join(AgentThread)
-        .where(*scope(user.id, patient.id), AgentMessage.request_key == key)
+        .where(*scope(user, patient.id), AgentMessage.request_key == key)
         .limit(1)
     )
     if duplicate:
@@ -163,7 +165,10 @@ def converse(db, user, patient, thread, message, key):
         thread = rotate(db, thread)
     if previous:
         thread.checkpoint = None
-    result = intake(db, thread, patient, message, previous.content if previous else None)
+    result = intake(
+        db, thread, patient, message, previous.content if previous else None,
+        reporter=user.reporting_role,
+    )
     if previous and not result.get("follow_up") and not result.get("greeting"):
         # Transfer only this turn's fresh draft. Prior report context was never checkpointed.
         checkpoint = thread.checkpoint

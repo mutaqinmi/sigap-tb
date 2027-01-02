@@ -113,7 +113,7 @@ def context(db, user, thread):
 
 def owned(db, user, tid):
     thread = db.get(AgentThread, tid, with_for_update=True)
-    if not thread or thread.owner_id != user.id:
+    if not thread or thread.owner_id != user.id or thread.is_companion != bool(user.is_companion):
         raise HTTPException(404, "Thread not found")
     return thread, context(db, user, thread)
 
@@ -121,7 +121,9 @@ def owned(db, user, tid):
 @agent_router.post("/threads", response_model=ThreadRead, status_code=201)
 def new_thread(payload: ThreadCreate, db: DB, user: Actor):
     context(db, user, payload)
-    thread = AgentThread(owner_id=user.id, **payload.model_dump())
+    thread = AgentThread(
+        owner_id=user.id, is_companion=bool(user.is_companion), **payload.model_dump()
+    )
     db.add(thread)
     db.commit()
     return thread
@@ -154,11 +156,11 @@ def complaint_history(
     limit: int = Query(40, ge=1, le=100),
 ) -> ComplaintHistory:
     get_accessible_patient(db, patient_id, user)
-    thread = active_thread(db, user.id, patient_id)
+    thread = active_thread(db, user, patient_id)
     if active_only and not thread:
         return ComplaintHistory(thread_id=None, turns=[])
     rows, cursor = history(
-        db, user.id, patient_id, before, limit, thread_id=thread.id if active_only else None
+        db, user, patient_id, before, limit, thread_id=thread.id if active_only else None
     )
     return ComplaintHistory(
         thread_id=thread.id if thread else None,

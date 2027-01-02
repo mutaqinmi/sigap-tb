@@ -37,6 +37,7 @@
 			patientId={query.data.id}
 			saved={query.data.saved}
 			byCompanion={query.data.byCompanion}
+			companion={data.user.is_companion === true}
 		/>
 	{/if}
 </div>

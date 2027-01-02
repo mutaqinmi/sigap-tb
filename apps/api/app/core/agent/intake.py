@@ -55,7 +55,8 @@ pilih follow_up dan ringkas ulang laporan itu bersama fakta baru. Jangan gabungk
 Untuk keluhan baru, abaikan laporan sebelumnya. Untuk ucapan terima kasih saja pilih greeting.
 Jika sudah cukup jelas atau diminta kirim, submit. Jika ada keadaan darurat, emergency.
 Jangan janjikan pengiriman, membuat keputusan, memberi diagnosis, triase atau saran terapi.
-Ringkas hanya fakta yang dilaporkan pasien termasuk waktu dan hal yang belum diketahui.
+Jika reporter adalah pendamping, tanyakan keadaan pasien kepada pendamping.
+Ringkas hanya fakta yang dilaporkan termasuk waktu dan hal yang belum diketahui.
 Gunakan hanya referensi yang diberikan untuk menentukan detail relevan dan pertanyaan.
 Isi quotes dengan kutipan persis yang relevan dari referensi, atau [] bila tidak ada.
 Jangan tambahkan informasi klinis dari pengetahuan lain. Tidak ada akses internet.""",
@@ -65,7 +66,7 @@ Jangan tambahkan informasi klinis dari pengetahuan lain. Tidak ada akses interne
     )
 
 
-def intake(db, thread, patient, message, previous_report=None):
+def intake(db, thread, patient, message, previous_report=None, *, reporter):
     def mask(text):
         text = (
             re.sub(re.escape(patient.name), "[pasien]", text, flags=re.I) if patient.name else text
@@ -101,6 +102,7 @@ def intake(db, thread, patient, message, previous_report=None):
             try:
                 answer = generate_turn(
                     {
+                        "reporter": reporter,
                         "conversation": [{k: mask(v) for k, v in t.items()} for t in pending],
                         "message": mask(message),
                         "previous_report": mask(previous_report[-4000:])

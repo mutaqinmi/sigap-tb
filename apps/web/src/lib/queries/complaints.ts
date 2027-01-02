@@ -23,6 +23,7 @@ export function complaints(user: SessionUser) {
 				header: { name: user.full_name, facility: user.facility_name ?? '—', hasUnread: unread },
 				complaints: items.map((r) => ({
 					id: r.id,
+					byCompanion: r.reported_role === 'pendamping',
 					name: r.patient_name ?? 'Pasien',
 					summary: r.intake?.summary ?? r.content,
 					decision: r.next_action ?? r.triage_level ?? undefined,

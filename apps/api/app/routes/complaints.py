@@ -62,6 +62,7 @@ def serialize_complaint(item: Complaint, patient: Patient | None = None) -> dict
         "source": item.source,
         "thread_id": item.thread_id,
         "reported_by_id": item.reported_by_id,
+        "reported_role": item.reported_role,
         "review_status": "validated" if item.triaged_at or item.follow_up_at else "pending",
         "safety_message": SAFETY_MESSAGE,
         "content": item.content,

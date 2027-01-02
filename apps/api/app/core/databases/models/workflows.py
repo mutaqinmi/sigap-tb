@@ -131,11 +131,13 @@ class AgentThread(Record, Base):
             "uq_open_complaint_chat",
             "owner_id",
             "patient_id",
+            "is_companion",
             unique=True,
             postgresql_where=text("chat_state IN ('draft','submitted')"),
         ),
         CheckConstraint("chat_state IN ('draft','submitted','closed')", name="ck_chat_state"),
     )
+    is_companion: Mapped[bool] = mapped_column(server_default=text("false"))
     chat_state: Mapped[str | None]
     checkpoint: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
     __tablename__ = "agent_threads"

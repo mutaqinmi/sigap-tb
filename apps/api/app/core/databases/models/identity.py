@@ -1,4 +1,5 @@
 from datetime import datetime
+from typing import ClassVar
 from uuid import UUID
 
 from sqlalchemy import (
@@ -43,6 +44,13 @@ class Cluster(Base):
 
 
 class User(Base):
+    # Set only on the request's authenticated instance, never persisted on the account.
+    is_companion: ClassVar[bool | None] = None
+
+    @property
+    def reporting_role(self) -> str:
+        return UserRole.caregiver.value if self.is_companion else self.role.value
+
     __tablename__ = "users"
     phone_number: Mapped[str | None] = mapped_column(String(20))
     session_version: Mapped[int] = mapped_column(server_default="0")

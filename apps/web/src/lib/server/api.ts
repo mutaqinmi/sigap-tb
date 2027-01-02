@@ -39,7 +39,7 @@ export async function requestApi(
 	});
 	if (mime === 'application/pdf')
 		outgoing.set('content-disposition', 'attachment; filename="hasil.pdf"');
-	if (path === '/auth/login' && response.status === 200) {
+	if ((path === '/auth/login' || path === '/auth/confirm-user') && response.status === 200) {
 		const cookie = response.headers['set-cookie']?.find((value) =>
 			value.startsWith('access_token=')
 		);

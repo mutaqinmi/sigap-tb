@@ -109,12 +109,16 @@ def session_user(payload: dict = Depends(get_payload), db: Session = Depends(get
         or user.deleted_at is not None
     ):
         raise unauthorized("Unauthorized")
+    if user.role == UserRole.patient:
+        user.is_companion = payload.get("is_companion")
     return user
 
 
 def current_user(user: User = Depends(session_user)) -> User:
     if user.must_change_password:
         raise HTTPException(403, "Password change required")
+    if user.role == UserRole.patient and user.is_companion is None:
+        raise HTTPException(403, "Patient session confirmation required")
     return user
 
 
@@ -130,11 +134,14 @@ def require_roles(*allowed_roles: UserRole):
 current_lab_technician = require_roles(UserRole.lab_technician)
 
 
-def create_access_token(user: User) -> str:
+def create_access_token(
+    user: User, *, is_companion: bool | None = None, expires_at: int | None = None
+) -> str:
     payload = {
         "sub": str(user.id),
         "ver": user.session_version,
         "jti": str(uuid.uuid4()),
-        "exp": datetime.now(timezone.utc) + timedelta(minutes=EXPIRE_MINUTES),
+        "exp": expires_at or datetime.now(timezone.utc) + timedelta(minutes=EXPIRE_MINUTES),
+        "is_companion": is_companion,
     }
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)

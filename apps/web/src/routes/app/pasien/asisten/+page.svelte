@@ -28,7 +28,13 @@
 	const patient = $derived(
 		home.data?.linked && data.user.patient_ids.length === 1 ? data.user.patient_ids[0] : null
 	);
-	const key = $derived(['complaint-history', data.user.id, patient, 'active']);
+	const key = $derived([
+		'complaint-history',
+		data.user.id,
+		patient,
+		data.user.is_companion,
+		'active'
+	]);
 	const history = createInfiniteQuery(() => ({
 		queryKey: key,
 		enabled: !!patient,
@@ -221,9 +227,9 @@
 
 	<div class="grid gap-4" role="log" aria-live="polite">
 		<BotMessage>
-			Ceritakan keluhan Anda tanpa nama atau nomor identitas. Gemini membantu merangkum keluhan
-			untuk Programer setelah informasinya cukup. Dalam keadaan darurat, segera ke IGD atau hubungi
-			119.
+			Ceritakan keluhan {data.user.is_companion ? 'pasien' : 'Anda'} tanpa nama atau nomor identitas.
+			Gemini membantu merangkum keluhan untuk Programer setelah informasinya cukup. Dalam keadaan darurat,
+			segera ke IGD atau hubungi 119.
 		</BotMessage>
 
 		{#each messages as message (message.id)}
@@ -278,8 +284,8 @@
 		class="mx-auto flex max-w-md items-center rounded-full border-2 border-[#e8e8e8] p-1 transition-colors focus-within:border-primary"
 	>
 		<input
-			aria-label="Tulis keluhan Anda"
-			placeholder="Tulis keluhan Anda"
+			aria-label={data.user.is_companion ? 'Tulis keluhan pasien' : 'Tulis keluhan Anda'}
+			placeholder={data.user.is_companion ? 'Tulis keluhan pasien' : 'Tulis keluhan Anda'}
 			autocomplete="off"
 			maxlength="500"
 			disabled={busy}
@@ -296,7 +302,7 @@
 		</button>
 	</form>
 	<p class="pt-1.5 text-center text-xs text-neutral-500">
-		Pesan dikirim ke petugas fasilitas kesehatan Anda.
+		Pesan dikirim ke petugas fasilitas kesehatan {data.user.is_companion ? 'pasien' : 'Anda'}.
 	</p>
 </div>
 

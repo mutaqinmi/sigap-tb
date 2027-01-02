@@ -13,6 +13,7 @@ export function complaint(user: SessionUser, params: { id: string }) {
 			return {
 				review: r.agent_review,
 				complaint: {
+					byCompanion: r.reported_role === 'pendamping',
 					name: r.patient_name ?? 'Pasien',
 					patientId: r.patient_id,
 					detail: r.content,

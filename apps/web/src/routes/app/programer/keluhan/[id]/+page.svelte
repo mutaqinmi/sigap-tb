@@ -63,6 +63,9 @@
 		>
 			{complaint.name}
 		</a>
+		{#if complaint.byCompanion}<p class="mt-1 text-sm font-semibold text-primary">
+				Dilaporkan oleh pendamping
+			</p>{/if}
 
 		<section class="mb-6 rounded-lg border border-[#eaeaea] bg-[#f6f6f6] p-0.75">
 			<div class="flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5">

@@ -25,6 +25,7 @@ from .enums import (
 
 class Complaint(Base):
     __tablename__ = "complaints"
+    reported_role: Mapped[str | None]
     reported_by_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", name="fk_complaint_reporter")
     )

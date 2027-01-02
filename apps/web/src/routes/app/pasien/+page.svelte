@@ -43,12 +43,12 @@
 
 		{#if data.linked && !data.hasHealthData}
 			<div class="rise mt-6" style:animation-delay="0.06s">
-				<HealthBanner />
+				<HealthBanner companion={route.user.is_companion === true} />
 			</div>
 		{/if}
 
 		<div class="rise mt-5" style:animation-delay="0.12s">
-			<Panel title="Jadwal Minum Obat">
+			<Panel title={route.user.is_companion ? 'Jadwal Minum Obat Pasien' : 'Jadwal Minum Obat'}>
 				{#each data.medications as item (item.id)}
 					<MedicationCard {...item} />
 				{:else}<p class="p-2 text-sm text-muted">Tidak ada jadwal obat hari ini.</p>{/each}
@@ -57,7 +57,7 @@
 		</div>
 
 		<div class="rise mt-5" style:animation-delay="0.18s">
-			<Panel title="Jadwal ke Faskes">
+			<Panel title={route.user.is_companion ? 'Jadwal Pasien ke Faskes' : 'Jadwal ke Faskes'}>
 				<ul class="grid gap-4">
 					{#each data.visits as visit (visit.id)}
 						<li><VisitCard {...visit} /></li>

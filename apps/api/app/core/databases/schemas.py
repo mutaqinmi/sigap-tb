@@ -33,6 +33,7 @@ class UserResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: UUID
     role: UserRole
+    is_companion: bool | None = None
     username: str
     email: str | None
     full_name: str

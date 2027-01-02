@@ -35,10 +35,17 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 	const user = event.locals.user;
-	if (path === '/auth/password') {
+	const confirmation = '/auth/konfirmasi-pengguna';
+	if (user?.must_change_password) {
+		if (path !== '/auth/password') redirect(303, '/auth/password');
+	} else if (user?.role === 'pasien' && user.is_companion == null) {
+		if (path !== confirmation) redirect(303, confirmation);
+	} else if (path === confirmation) {
+		redirect(303, user ? home[user.role] : '/auth/login');
+	} else if (path === '/auth/password') {
 		if (!user) redirect(303, '/auth/login');
-	} else if (user?.must_change_password) redirect(303, '/auth/password');
-	else if (inside('/app')) {
+		if (user.is_companion) redirect(303, home[user.role]);
+	} else if (inside('/app')) {
 		if (!user) redirect(303, '/auth/login');
 		if (!inside(home[user.role])) redirect(303, home[user.role]);
 	} else if (inside('/auth') && user) redirect(303, home[user.role]);
