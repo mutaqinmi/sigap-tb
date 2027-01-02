@@ -7,6 +7,8 @@ import { medications } from './medication.ts';
 
 export function patientHome(user: SessionUser) {
 	return queryOptions({
+		staleTime: 0,
+		refetchInterval: 30000,
 		queryKey: ['dashboard', user.id],
 		queryFn: async ({ signal }) => {
 			const [home, unread, items] = await Promise.all([

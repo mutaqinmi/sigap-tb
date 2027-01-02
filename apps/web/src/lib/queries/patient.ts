@@ -6,6 +6,8 @@ import { visitView } from './dashboard.ts';
 
 export function patient(user: SessionUser, params: { code: string }) {
 	return queryOptions({
+		staleTime: 0,
+		refetchInterval: 30000,
 		queryKey: ['patients', user.id, params.code],
 		queryFn: async ({ signal }) => {
 			const patient_id = params.code;

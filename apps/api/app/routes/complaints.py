@@ -1,10 +1,14 @@
+import logging
 from datetime import datetime, timezone
 from uuid import UUID
 
+from core.agent.retriever import intake_terms, search_guidelines
 from core.databases import responses
 from core.databases.engine import get_db
 from core.databases.models import (
     Cluster,
+    GuidelineChunk,
+    GuidelineDocument,
     Complaint,
     ComplaintStatus,
     ComplaintTriageLevel,
@@ -175,10 +179,13 @@ def decide_complaint(
         payload.action == "periksa"
         and requested_check(complaint)
         and review is not None
-        and review.status == "queued"
+        and review.status != "approved"
+        and not (review.assessment or {}).get("executed_visit_id")
     )
     if complaint.status != ComplaintStatus.new and not recover:
         raise HTTPException(409, "Complaint already reviewed")
+    if review and (review.assessment or {}).get("executed_visit_id"):
+        raise HTTPException(409, "Appointment already booked")
     if review and review.status == "pending" and (review.assessment or {}).get("appointment"):
         current = review_for_staff(db, user, complaint)
         if current and current.status == "pending":
@@ -279,6 +286,43 @@ def follow_up_complaint(
     return serialize_complaint(complaint)
 
 
+def staff_guidelines(db, row, review):
+    """Keep historical model quotes separate from present-day local search results."""
+    assessment = review.assessment if review else None
+    intake = assessment.intake if assessment else None
+    quoted = intake.evidence if intake else []
+    references = assessment.evidence if assessment else []
+    ids = {UUID(ref.chunk_id) for ref in [*quoted, *references]}
+    active = {}
+    if ids:
+        active = dict(
+            db.execute(
+                select(GuidelineChunk.id, GuidelineChunk.content)
+                .join(GuidelineDocument)
+                .where(GuidelineDocument.is_active, GuidelineChunk.id.in_(ids))
+            ).all()
+        )
+    if intake:
+        intake.evidence = [
+            ref for ref in quoted if ref.quote in active.get(UUID(ref.chunk_id), "")
+        ]
+    if assessment:
+        assessment.evidence = [ref for ref in references if UUID(ref.chunk_id) in active]
+    if (intake and intake.evidence) or (assessment and assessment.evidence):
+        return "available", []
+    if not db.scalar(
+        select(GuidelineChunk.id).join(GuidelineDocument).where(GuidelineDocument.is_active).limit(1)
+    ):
+        imported = db.scalar(select(GuidelineDocument.id).limit(1))
+        return ("inactive" if imported else "empty"), []
+    terms = intake_terms(row.content)
+    hits = search_guidelines(terms, top_k=3, db=db, intake=True, allow_vectors=False)
+    return ("available" if hits else "no_match"), [
+        dict(chunk_id=hit["id"], citation=hit["source"], version=hit["version"], page=hit["page"])
+        for hit in hits
+    ]
+
+
 @router.get(
     "/{complaint_id}", response_model=responses.ComplaintRead, response_model_exclude_unset=True
 )
@@ -288,6 +332,21 @@ def detail(
     row, patient = get_complaint_for_user(db, complaint_id, user)
     result = serialize_complaint(row, patient)
     review = review_for_staff(db, user, row)
+    if user.role in (UserRole.tb_programmer, UserRole.doctor):
+        result["patient_stage"] = patient.stage
+        try:
+            with db.begin_nested():
+                result["guideline_status"], result["related_guidelines"] = staff_guidelines(
+                    db, row, review
+                )
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Staff retrieval failed (%s)", type(exc).__name__)
+            # Keep the original complaint readable when the index is unavailable.
+            result["guideline_status"] = "unavailable"
+            if review and review.assessment:
+                review.assessment.evidence = []
+                if review.assessment.intake:
+                    review.assessment.intake.evidence = []
     if review:
         result["agent_review"] = review
         if review.assessment:

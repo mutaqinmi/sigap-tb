@@ -5,6 +5,8 @@ import { visitView } from './dashboard.ts';
 
 export function visits(user: SessionUser) {
 	return queryOptions({
+		staleTime: 0,
+		refetchInterval: 30000,
 		queryKey: ['visits', user.id],
 		queryFn: async ({ signal }) => {
 			const { patients } = await readApi(signal, '/api/v1/schedules/me');

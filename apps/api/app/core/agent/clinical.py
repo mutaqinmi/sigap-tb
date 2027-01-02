@@ -111,7 +111,15 @@ class Assessment(BaseModel):
     question: str | None = None
     proposal: Literal["notify_health_worker", "book_visit", "move_visit"] | None = None
     appointment: AppointmentProposal | None = None
+    alternatives: list[AppointmentProposal] = Field(default_factory=list)
+    existing_visit_ids: list[str] = Field(default_factory=list)
     executed_visit_id: str | None = None
+
+    def selected_appointment(self, session_id):
+        for option in (self.appointment, *self.alternatives):
+            if option and option.session_id == session_id:
+                return option
+        raise HTTPException(409, "Confirm an offered session")
 
 
 class State(TypedDict, total=False):
@@ -153,7 +161,7 @@ def fallback(state):
     return Choice(tool=None, outcome="follow_up" if state["topics"] else "clarify")
 
 
-def clinical_graph(db, actor, complaint, review):
+def clinical_graph(db, actor, complaint, review, *, selected_session_id=None):
     periksa = complaint.proposal == "periksa"
     case_topics = topics(complaint.content)
     term = case_topics[0] if case_topics else ""
@@ -319,13 +327,11 @@ def clinical_graph(db, actor, complaint, review):
                 or any("unavailable" in item for item in state["facts"].values())
                 or "model_failure" in report.limitations
                 or report.outcome != "follow_up"
-                or len(visits) != (1 if request == "move" else 0)
+                or (not periksa and len(visits) != (1 if request == "move" else 0))
             ):
                 report.limitations.append("manual_scheduling_required")
-                if periksa and visits:
-                    report.summary += " Pasien sudah memiliki jadwal kunjungan. Tinjau jadwal sebelum menambah kunjungan."
-                elif periksa and not slots and "items" in state["facts"].get("slots", {}):
-                    report.summary += " Belum ada sesi tersedia. Atur jadwal secara manual."
+                if periksa and not slots and "items" in state["facts"].get("slots", {}):
+                    report.summary += " Belum ada sesi dengan kuota tersedia yang sesuai."
                 else:
                     report.summary += " Periksa jadwal bersama pasien sebelum membuat perubahan."
                 if report.outcome == "follow_up":
@@ -333,6 +339,8 @@ def clinical_graph(db, actor, complaint, review):
             else:
                 prior = visits[0] if request == "move" else {"kind": "follow_up"}
                 report.appointment = AppointmentProposal(**prior, **slots[0])
+                report.alternatives = [AppointmentProposal(**prior, **slot) for slot in slots[1:]]
+                report.existing_visit_ids = [visit["visit_id"] for visit in visits]
                 report.proposal = "move_visit" if request == "move" else "book_visit"
                 report.summary += (
                     " Usulan memakai sesi tersedia paling awal. Konfirmasikan waktu dengan pasien."
@@ -369,7 +377,9 @@ def clinical_graph(db, actor, complaint, review):
         patient = check_access(db, actor, complaint)
         report = Assessment.model_validate(state["assessment"])
         if report.proposal in ("book_visit", "move_visit") and report.appointment:
-            visit_id = apply_proposal(db, actor, patient, report.appointment)
+            # Only execute an option that was part of this interrupted review.
+            plan = report.selected_appointment(selected_session_id)
+            visit_id = apply_proposal(db, actor, patient, plan)
             return {"executed_visit_id": str(visit_id)}
         if actor.role not in STAFF or report.proposal != "notify_health_worker":
             raise HTTPException(403, "Not permitted")

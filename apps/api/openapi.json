@@ -193,6 +193,13 @@
       },
       "Assessment": {
         "properties": {
+          "alternatives": {
+            "items": {
+              "$ref": "#/components/schemas/AppointmentProposal"
+            },
+            "title": "Alternatives",
+            "type": "array"
+          },
           "appointment": {
             "anyOf": [
               {
@@ -220,6 +227,13 @@
               }
             ],
             "title": "Executed Visit Id"
+          },
+          "existing_visit_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Existing Visit Ids",
+            "type": "array"
           },
           "intake": {
             "anyOf": [
@@ -992,6 +1006,24 @@
             ],
             "title": "Follow Up Notes"
           },
+          "guideline_status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "empty",
+                  "inactive",
+                  "no_match",
+                  "available",
+                  "unavailable"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guideline Status"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -1049,6 +1081,21 @@
             ],
             "title": "Patient Name"
           },
+          "patient_stage": {
+            "anyOf": [
+              {
+                "enum": [
+                  "terduga",
+                  "terindikasi"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Patient Stage"
+          },
           "read_by_doctor_at": {
             "anyOf": [
               {
@@ -1060,6 +1107,20 @@
               }
             ],
             "title": "Read By Doctor At"
+          },
+          "related_guidelines": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Reference"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Related Guidelines"
           },
           "reported_by_id": {
             "anyOf": [

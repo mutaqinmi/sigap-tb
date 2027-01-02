@@ -17,7 +17,12 @@ still identify a patient. Use synthetic messages for development. The model has
 no browser or external search tool. Indonesian PNPK and Juknis documents take
 priority. The API accepts quotes only when found in retrieved text and attaches
 citation metadata from the database. A match verifies the quote, not its
-applicability. Without a verified quote the UI labels the report accordingly.
+applicability. The staff detail page checks stored references against currently
+active documents. If none remain, it searches PostgreSQL locally using
+complaint keywords, including English equivalents for common Indonesian terms.
+It displays related citations separately from verified quotes. Opening the
+page makes no Gemini calls. The page distinguishes an empty index, inactive
+documents, no match and a retrieval failure.
 
 Keep the existing patient acknowledgement and inbox transaction. Give staff a
 separate review identifier for each complaint, even on a shared chat thread.
@@ -95,7 +100,7 @@ clinical records to the model.
 | Complaint history | `complaints` reads up to five prior case statuses, excluding this report. |
 | Schedule | `schedule` checks scheduled visits in open future ClinicSessions. |
 | Clinic slots | `slots` selects up to ten future local sessions with capacity, excluding overlapping patient visits. Approval rechecks the selected session. |
-| TB references | `guidelines` searches the first recognized local topic via the same retriever used by the guideline endpoint. Results include active chunk ID, citation, version and page when known. |
+| TB references | `guidelines` searches complaint keywords with the first recognized topic as a fallback via the same retriever used by the guideline endpoint. Results include active chunk ID, citation, version and page when known. |
 | Drug information and interactions | `drug_information` and `interactions` explicitly return unavailable. A medication catalog cannot validate interactions. |
 | Red flags | `services.complaints.emergency` recognizes explicit declarations only. Validated red-flag rules are unavailable. Explicit emergency messages receive safety guidance without waiting for the worker. |
 | Create summary, propose follow-up | The assess and policy nodes generate the structured staff review. Only the worker persists it. |
@@ -106,7 +111,10 @@ clinical records to the model.
 
 Explicit Indonesian requests such as `buat janji kontrol` and `ubah jadwal kunjungan`
 trigger schedule and slot reads. A schedule inquiry alone cannot book a visit.
-A new visit requires no upcoming local visit. A move requires exactly one.
+A patient request for a new visit requires no upcoming local visit. A move
+requires exactly one. When Programer explicitly selects Perlu periksa, an
+additional non-overlapping visit is allowed with a warning. If there are no
+eligible sessions, Programer can create a session and retry from the complaint.
 The earliest eligible session is a suggestion. Free-form date preferences are
 not parsed. Programer must confirm the displayed WIB times with the patient.
 Medical guidance is never inferred from a calendar. No eligible session or an
@@ -114,8 +122,9 @@ ambiguous visit requires manual scheduling. Data Kesehatan remains unchanged.
 
 The proposal includes the target session ID, version, start and end. A move
 includes the original visit ID, version, kind and time range. The existing
-review card displays the times. For approval, send `expected_session_id` equal
-to `agent_review.assessment.appointment.session_id` on `POST /agent/resume`.
+review card displays the times. For approval, send `expected_session_id` on
+`POST /agent/resume` using the session ID from the suggested appointment
+or one of `agent_review.assessment.alternatives`.
 Rejection requires no target. The server takes all other values from the locked
 proposal. Only Programer can decide appointment proposals. The visit, review,
 audit and patient inbox change commit together. A move preserves the original
@@ -287,7 +296,7 @@ No supplied PDFs were activated. Existing active rows must also be reviewed.
 
 PostgreSQL full-text search runs first. Optional `--vectors` sends document
 chunks to the configured embedding provider. CLINICAL_VECTOR_SEARCH=1 enables
-query embeddings on a lexical miss. Both use gemini-embedding-2 and 768
+query embeddings on a lexical miss when active embeddings exist. Both use gemini-embedding-2 and 768
 dimensions with separate document and query tasks. Direct guideline questions
 can reach the embedding provider when enabled. A vector rank is not medical
 evidence of applicability. Reviewers must check the original sources. No

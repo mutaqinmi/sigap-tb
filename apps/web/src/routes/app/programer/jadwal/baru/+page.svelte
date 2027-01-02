@@ -26,6 +26,11 @@
 	let sent = false;
 
 	const create = useCreateSession();
+	const complaint = untrack(() => page.url.searchParams.get('keluhan'));
+	const back =
+		complaint && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(complaint)
+			? resolve('/app/programer/keluhan/[id]', { id: complaint })
+			: undefined;
 	const requested = untrack(() => page.url.searchParams.get('tanggal') ?? '');
 	const date =
 		/^\d{4}-\d{2}-\d{2}$/.test(requested) && requested >= todayJakarta() ? requested : '';
@@ -53,6 +58,11 @@
 				}
 				sent = true;
 				dropDraft(draftKey);
+				if (back) {
+					// eslint-disable-next-line svelte/no-navigation-without-resolve -- validated complaint route resolved above
+					await goto(back);
+					return;
+				}
 				// eslint-disable-next-line svelte/no-navigation-without-resolve -- Only the query string follows the resolved route.
 				await goto(`${resolve('/app/programer/jadwal')}?tanggal=${form.data.date}&baru=1`);
 			}
@@ -79,7 +89,7 @@
 <svelte:head><title>Tambah Jadwal Poli · Sigap-TB</title></svelte:head>
 
 <div class="mx-auto flex min-h-[calc(100dvh-3rem)] max-w-md flex-col md:max-w-xl">
-	<PageHeader title="Tambah Jadwal Poli" back={resolve('/app/programer/jadwal')} />
+	<PageHeader title="Tambah Jadwal Poli" back={back ?? resolve('/app/programer/jadwal')} />
 
 	{#if restored}
 		<DraftNotice onremove={clear} />

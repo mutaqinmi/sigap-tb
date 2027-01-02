@@ -11,7 +11,7 @@ from pydantic import BaseModel, Field
 
 from core.agent.checkpoints import run_graph
 from core.agent.models import routed_model
-from core.agent.retriever import search_guidelines
+from core.agent.retriever import intake_terms, search_guidelines
 from core.services.complaints import SAFETY_MESSAGE, emergency
 
 
@@ -92,13 +92,15 @@ def intake(db, thread, patient, message, previous_report=None, *, reporter):
         answer = None
         hits = []
         if not urgent and len(pending) < 24 and os.getenv("CLINICAL_REASONING") == "1":
-            words = re.findall(r"[a-z]{3,}", mask(raw).lower())
-            stop = set(
-                "saya aku dan ada yang ini itu dari sudah sejak hari halo hai kirim keluhan pasien".split()
-            )
-            terms = list(dict.fromkeys(w for w in words if w not in stop))[-12:]
+            terms = intake_terms(mask(raw))
             if terms:
-                hits = search_guidelines(" ".join(terms), db=db, intake=True)
+                try:
+                    with db.begin_nested():
+                        hits = search_guidelines(terms, db=db, intake=True)
+                except Exception as exc:
+                    logging.getLogger(__name__).warning(
+                        "Complaint retrieval unavailable (%s)", type(exc).__name__
+                    )
             try:
                 answer = generate_turn(
                     {

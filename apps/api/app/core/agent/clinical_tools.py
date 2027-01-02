@@ -3,7 +3,7 @@
 from datetime import UTC, datetime
 from typing import Literal
 
-from core.agent.retriever import search_guidelines
+from core.agent.retriever import intake_terms, search_guidelines
 from core.databases.models import (
     Complaint,
     MedicationSchedule,
@@ -57,7 +57,7 @@ def read_tool(db, actor, complaint, name: Read, topic: str) -> dict:
     if name in ("interactions", "drug_information"):
         return {"unavailable": "no_validated_source"}
     if name == "guidelines":
-        hits = search_guidelines(topic, db=db)
+        hits = search_guidelines(intake_terms(complaint.content) or topic, db=db, intake=True)
         return {
             "references": [
                 {

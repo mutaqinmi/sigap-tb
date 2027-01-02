@@ -537,6 +537,37 @@ class Workflow(unittest.TestCase):
         self.assertEqual(len(self.call("schedules/me")["patients"][0]["appointments"]), 1)
         self.assertEqual(self.call("notifications")["items"][0]["event"], "visit_booked")
 
+    def test_periksa_retry_and_choose_alternative(self):
+        path = self.check_case()
+        self.call("patients/" + self.patient + "/indicate", {})
+        review = self.call(path + "/decision", dict(action="periksa"))["agent_review"]
+        self.assertEqual(review["status"], "complete")
+        first = self.visit_slot(1)
+        second = self.visit_slot(2)
+        review = self.call(path + "/decision", dict(action="periksa"))["agent_review"]
+        self.assertEqual(review["assessment"]["appointment"]["session_id"], first["id"])
+        self.assertEqual(review["assessment"]["alternatives"][0]["session_id"], second["id"])
+        self.assertEqual(self.call("schedules/patients/" + self.patient)["appointments"], [])
+        self.call("agent/resume", dict(self.decision(review), expected_session_id=second["id"]))
+        approved = self.call(path)
+        self.assertEqual(approved["patient_stage"], "terindikasi")
+        self.assertEqual(approved["agent_review"]["assessment"]["appointment"]["session_id"], second["id"])
+        self.call(path + "/decision", dict(action="periksa"), 409)
+        visits = self.call("schedules/patients/" + self.patient)["appointments"]
+        self.assertEqual([v["session_id"] for v in visits], [second["id"]])
+        self.as_role("pasien")
+        self.assertEqual(self.call("schedules/me")["patients"][0]["appointments"], visits)
+
+    def test_periksa_unavailable_alternative(self):
+        self.visit_slot(1)
+        other = self.visit_slot(2)
+        path = self.check_case()
+        review = self.call(path + "/decision", dict(action="periksa"))["agent_review"]
+        self.call("clinic-sessions/" + other["id"] + "/cancel", dict(expected_version=1))
+        self.call("agent/resume", dict(self.decision(review), expected_session_id=other["id"]), 409)
+        self.assertEqual(self.call(path)["agent_review"]["assessment"]["alternatives"], [])
+        self.assertEqual(self.call("schedules/patients/" + self.patient)["appointments"], [])
+
     def test_periksa_manual_and_rejection(self):
         path = self.check_case()
         review = self.call(path + "/decision", dict(action="periksa"))["agent_review"]
@@ -566,8 +597,8 @@ class Workflow(unittest.TestCase):
         report = self.call(other + "/decision", dict(action="periksa"))["agent_review"][
             "assessment"
         ]
-        self.assertIsNone(report["appointment"])
-        self.assertIn("sudah memiliki", report["summary"])
+        self.assertNotEqual(report["appointment"]["session_id"], session["id"])
+        self.assertEqual(len(report["existing_visit_ids"]), 1)
 
     def legacy_check(self):
         from core.databases.models import Complaint, ComplaintStatus
@@ -1341,6 +1372,36 @@ class Workflow(unittest.TestCase):
             row.expires_at = datetime.now(UTC) - timedelta(minutes=1)
             db.commit()
         self.call("agent/resume", self.decision(review), 409)
+
+    def test_complaint_uses_active_local_references(self):
+        from core.databases.models import GuidelineChunk, GuidelineDocument
+        from unittest.mock import patch
+
+        path = self.check_case()
+        with self.session() as db:
+            doc = GuidelineDocument(title="Test", source_code="fixture.pdf", version="1", is_active=False)
+            db.add(doc)
+            db.flush()
+            db.add(GuidelineChunk(
+                document_id=doc.id, chunk_number=1, page=3,
+                content="Example text about cough", citation="Fixture p3",
+            ))
+            db.commit()
+        self.assertEqual(self.call(path)["guideline_status"], "inactive")
+        with self.session() as db:
+            db.get(GuidelineDocument, doc.id).is_active = True
+            db.commit()
+        with patch("core.agent.retriever.embedder") as embed:
+            result = self.call(path)
+            embed.assert_not_called()
+        self.assertEqual(result["guideline_status"], "available")
+        self.assertEqual([r["citation"] for r in result["related_guidelines"]], ["Fixture p3"])
+        with self.session() as db:
+            db.get(GuidelineDocument, doc.id).is_active = False
+            db.commit()
+        self.assertEqual(self.call(path)["related_guidelines"], [])
+        self.as_role("pasien")
+        self.assertNotIn("related_guidelines", self.call(path))
 
     def test_ingestion(self):
         from scripts.ingest_guidelines import ingest

@@ -1533,11 +1533,15 @@ export interface components {
         };
         /** Assessment */
         Assessment: {
+            /** Alternatives */
+            alternatives?: components["schemas"]["AppointmentProposal"][];
             appointment?: components["schemas"]["AppointmentProposal"] | null;
             /** Evidence */
             evidence?: components["schemas"]["Reference"][];
             /** Executed Visit Id */
             executed_visit_id?: string | null;
+            /** Existing Visit Ids */
+            existing_visit_ids?: string[];
             intake?: components["schemas"]["IntakeSummary"] | null;
             /** Limitations */
             limitations?: string[];
@@ -1798,6 +1802,8 @@ export interface components {
             follow_up_at: string | null;
             /** Follow Up Notes */
             follow_up_notes?: string | null;
+            /** Guideline Status */
+            guideline_status?: ("empty" | "inactive" | "no_match" | "available" | "unavailable") | null;
             /**
              * Id
              * Format: uuid
@@ -1815,8 +1821,12 @@ export interface components {
             patient_id: string;
             /** Patient Name */
             patient_name: string | null;
+            /** Patient Stage */
+            patient_stage?: ("terduga" | "terindikasi") | null;
             /** Read By Doctor At */
             read_by_doctor_at: string | null;
+            /** Related Guidelines */
+            related_guidelines?: components["schemas"]["Reference"][] | null;
             /** Reported By Id */
             reported_by_id?: string | null;
             /** Reported Role */

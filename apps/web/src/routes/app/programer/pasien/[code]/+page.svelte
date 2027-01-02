@@ -33,7 +33,13 @@
 	const query = createQuery(() => detailQuery(route.user, params));
 	const data = $derived(query.data!);
 
-	let tab = $state(page.url.searchParams.get('tab') === 'obat' ? 'obat' : 'pasien');
+	let tab = $state(
+		page.url.searchParams.get('tab') === 'jadwal'
+			? 'jadwal'
+			: page.url.searchParams.get('tab') === 'obat'
+				? 'obat'
+				: 'pasien'
+	);
 
 	const patient = $derived(data.patient);
 	const indicated = $derived(query.data?.patient.stage === 'terindikasi');

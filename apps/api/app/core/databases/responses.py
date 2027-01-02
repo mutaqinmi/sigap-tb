@@ -3,6 +3,7 @@
 from datetime import date, datetime, time
 from uuid import UUID
 from typing import Literal
+from core.agent.clinical import Reference
 from core.agent.intake import IntakeSummary
 
 from pydantic import BaseModel
@@ -67,6 +68,9 @@ class ComplaintDecision(BaseModel):
 
 
 class ComplaintRead(BaseModel):
+    patient_stage: Literal["terduga", "terindikasi"] | None = None
+    guideline_status: Literal["empty", "inactive", "no_match", "available", "unavailable"] | None = None
+    related_guidelines: list[Reference] | None = None
     reported_role: str | None = None
     patient_code: str | None = None
     next_action: Literal["periksa", "darurat"] | None = None

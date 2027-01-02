@@ -54,26 +54,30 @@ def review_for_staff(db, user, complaint):
         elif row.assessment.get("appointment"):
             plan = AppointmentProposal.model_validate(row.assessment["appointment"])
             visits = upcoming(db, patient)
-            if not slot_matches(plan, candidate_slots(db, patient)) or (
-                len(visits) != int(plan.visit_id is not None)
-                or (
-                    visits
-                    and (
-                        visits[0]["visit_id"] != str(plan.visit_id)
-                        or visits[0]["visit_version"] != plan.visit_version
-                    )
-                )
+            slots = candidate_slots(db, patient)
+            expected = row.assessment.get(
+                "existing_visit_ids", [str(plan.visit_id)] if plan.visit_id else []
+            )
+            if (
+                not slot_matches(plan, slots)
+                or [v["visit_id"] for v in visits] != expected
+                or (plan.visit_id and visits and visits[0]["visit_version"] != plan.visit_version)
             ):
                 status = "stale"
     if row.patient_facility != user.cluster_id:
         return None
+    assessment = Assessment.model_validate(row.assessment) if row.assessment else None
+    if assessment and assessment.appointment and status == "pending":
+        assessment.alternatives = [
+            option for option in assessment.alternatives if slot_matches(option, slots)
+        ]
     return ReviewRead(
         thread_id=row.id,
         version=row.version,
         status=status,
         expires_at=row.expires_at,
         action_id=row.action_id if status == "pending" else None,
-        assessment=row.assessment,
+        assessment=assessment,
     )
 
 
@@ -206,8 +210,8 @@ def resume_review(db, actor, payload):
         plan = assessment.appointment
         if assessment.proposal != ("move_visit" if plan.visit_id else "book_visit"):
             raise HTTPException(409, "Invalid appointment")
-        if payload.decision == "approve" and payload.expected_session_id != plan.session_id:
-            raise HTTPException(409, "Confirm the proposed session")
+        if payload.decision == "approve":
+            plan = assessment.selected_appointment(payload.expected_session_id)
     elif assessment.proposal != "notify_health_worker" or payload.expected_session_id:
         raise HTTPException(409, "Invalid proposal")
     if assessment.outcome != "follow_up":
@@ -226,7 +230,7 @@ def resume_review(db, actor, payload):
                 except Exception as exc:
                     raise HTTPException(503, "Context unavailable") from exc
                 if tool == "slots" and assessment.appointment:
-                    if not slot_matches(assessment.appointment, current["items"]):
+                    if not slot_matches(plan, current["items"]):
                         raise HTTPException(409, "Proposed slot changed")
                 elif current != old:
                     raise HTTPException(409, "Context changed")
@@ -241,7 +245,7 @@ def resume_review(db, actor, payload):
         version=row.version,
     )
     result = run_graph(
-        clinical_graph(db, actor, complaint, row),
+        clinical_graph(db, actor, complaint, row, selected_session_id=payload.expected_session_id),
         row,
         Command(resume=payload.decision),
         retain=False,
@@ -258,7 +262,12 @@ def resume_review(db, actor, payload):
         raise HTTPException(409, "Invalid checkpoint")
     row.status = "approved" if payload.decision == "approve" else "rejected"
     if row.status == "approved" and assessment.appointment:
-        row.assessment = {**row.assessment, "executed_visit_id": result["executed_visit_id"]}
+        row.assessment = {
+            **row.assessment,
+            "appointment": plan.model_dump(mode="json"),
+            "alternatives": [],
+            "executed_visit_id": result["executed_visit_id"],
+        }
     row.version += 1
     row.action_id = row.expires_at = None
     audit(
